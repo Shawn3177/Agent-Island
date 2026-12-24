@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { approveWait } from './model.mjs';
-import { firstLine, jsonlTail, readJsonLines, ROLLOUT, rolloutsOfDay, rolloutsSince, watchDir } from './sources.mjs';
+import { firstLine, jsonlTail, readJsonLines, ROLLOUT, rolloutsOfDay, rolloutsSince, sizesOf, watchDir } from './sources.mjs';
 import { dayStart, inputKey, MIN, oneLine } from './text.mjs';
 
 const DESKTOP = 'Codex Desktop';
@@ -119,7 +119,8 @@ export function codexReader(home, threads, { log = () => {}, onChange = () => {}
         attempt(() => [...rolloutsSince(root, dayStart(dayStart(now) - 1)), ...rolloutsOfDay(root, now)].forEach((f) => changed.add(f)));
       }
       // 认得的会话每次都看一眼有没有新写的：Codex 一直开着文件往后写，这种写法 Windows 常常不报，等通知会晚很久。
-      for (const [file, ours] of files) if (ours) changed.add(file);
+      const ours = [...files].filter(([, x]) => x);
+      sizesOf(ours.map(([file]) => file)).forEach((size, i) => ours[i][1].tail.behind(size) && changed.add(ours[i][0]));
       for (const file of [...changed]) if (attempt(() => readFile(file))) changed.delete(file);
       attempt(readTitles);
       for (const th of threads.values()) th.title = titles.get(th.id) ?? th.title;

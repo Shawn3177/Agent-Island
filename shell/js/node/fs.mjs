@@ -21,6 +21,8 @@ function stat(p, follow, { throwIfNoEntry = true } = {}) {
 }
 export const statSync = (p, o) => stat(p, true, o);
 export const lstatSync = (p, o) => stat(p, false, o);
+/** Node 没有的：一次问好几个文件的大小，没有的是 -1。 */
+export const sizesSync = (files) => (files.length ? host('stats', files) : []);
 export const readdirSync = (dir, { withFileTypes = false } = {}) => host('readdir', String(dir)).map(([name, k]) => (withFileTypes ? { name, ...kind(k) } : name));
 export const mkdirSync = (dir, { recursive = false } = {}) => void host('mkdir', String(dir), recursive);
 export const rmSync = (p, { recursive = false, force = false } = {}) => void host('rm', String(p), recursive, force);
@@ -77,4 +79,4 @@ export const promises = {
   },
 };
 
-export default { readFileSync, writeFileSync, appendFileSync, existsSync, statSync, lstatSync, readdirSync, mkdirSync, rmSync, rm, renameSync, realpathSync, openSync, readSync, closeSync, watch, promises };
+export default { readFileSync, writeFileSync, appendFileSync, existsSync, statSync, lstatSync, sizesSync, readdirSync, mkdirSync, rmSync, rm, renameSync, realpathSync, openSync, readSync, closeSync, watch, promises };
