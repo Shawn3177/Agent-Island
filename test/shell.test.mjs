@@ -26,8 +26,8 @@ before(() => {
 });
 after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
-const env = (dir) => ({ ...process.env, SHAWN_ISLAND_DIR: path.join(dir, 'island') });
-const run = (file, args, dir) => new Promise((done) => execFile(file, args, { env: env(dir), timeout: 60_000 }, (e, out, err) => done({ code: e?.code ?? 0, out, err })).stdin.end());
+const env = (dir, more) => ({ ...process.env, SHAWN_ISLAND_DIR: path.join(dir, 'island'), ...more });
+const run = (file, args, dir, more, timeout = 60_000) => new Promise((done) => execFile(file, args, { env: env(dir, more), timeout }, (e, out, err) => done({ code: e?.code ?? 0, out, err })).stdin.end());
 const work = (name) => (fs.mkdirSync(path.join(TMP, name), { recursive: true }), path.join(TMP, name));
 
 test('同一段脚本，Node 跑和灵动岛的程序跑，打出来的一样：读写文件、报错的代码、跑命令、退出码', { skip, timeout: 90_000 }, async () => {
@@ -74,6 +74,11 @@ test('Codex 的钩子只认灵动岛写进回复目录的决定：端口被人�
   // 换底子之前装的命令写的是脚本的路径：开着的 Codex 对话要等重开才换成新的，照样要认。
   const old = await run(exe, [path.join(TMP, 'core', 'codexHookClient.mjs'), CODEX_HOOK_MARK, 'http://127.0.0.1:9/hook/codex', dir], TMP);
   assert.deepEqual([old.code, old.out], [0, '']);
+});
+
+test('Edge 内核起不来：马上退出、报没成，不留一个看不见的进程（卸载、装钩子、ask-gemini 都在等它）', { skip }, async () => {
+  const { code } = await run(exe, [path.join(TMP, 'core', 'hooks.mjs'), 'status'], work('none'), { WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: 'C:\\没有这个目录' }, 8000);
+  assert.equal(code, 1);
 });
 
 test('没开着的时候 --quit 马上退出 0：安装包、卸载都要先跑它', { skip }, async () => {

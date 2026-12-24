@@ -70,6 +70,7 @@ out.spawn = await Promise.all([
   new Promise((done) => spawn(at('没有.exe'), []).on('error', (e) => done(e.code))),
   new Promise((done) => spawn('cmd.exe', ['/d', '/s', '/c', '"exit /b 6"'], { windowsVerbatimArguments: true, stdio: 'ignore' }).on('exit', (c) => done(c))),
 ]);
+out.pause = Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30); // core/hooks.mjs 等一下再试用的
 fs.rmSync(at('a'), { recursive: true });
 out.left = fs.readdirSync(dir);
 console.log(JSON.stringify(out));

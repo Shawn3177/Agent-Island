@@ -54,6 +54,8 @@ namespace AgentIsland {
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-quit");
         ThreadPool.RegisterWaitForSingleObject(quit, delegate { Host.Emit("quit"); }, null, -1, false);
       }
+      // 从岛上打开的软件会带着我们的当前目录：一直是安装目录的话，它们开着时更新就换不了文件夹。跑脚本的不动，命令里的相对路径要靠它。
+      if (!script && Directory.Exists(Home)) Environment.CurrentDirectory = Home;
       Application.EnableVisualStyles();
       AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) { Log("外壳出错：" + e.ExceptionObject); };
       Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e) { Log("外壳出错：" + e.Exception); };

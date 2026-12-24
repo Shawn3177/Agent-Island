@@ -43,7 +43,7 @@ namespace AgentIsland {
       var margins = new Win.Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
       Win.DwmExtendFrameIntoClientArea(Handle, ref margins); // 整扇窗口交给系统合成：黑底变透明
       Win.SetLayeredWindowAttributes(Handle, 0, 255, 2);
-      Start();
+      BeginInvoke((Action)Start); // 等 Application.Run 转起来再开始：之前就失败的话，退出没人听得见，会留下一个看不见的进程
     }
 
     protected override CreateParams CreateParams {
@@ -111,7 +111,8 @@ namespace AgentIsland {
         if (!e.Request.Headers.Contains("x-key") || e.Request.Headers.GetHeader("x-key") != Assets.Key) r = Reply.Status(403);
         else r = Host.Call(uri.AbsolutePath.Substring(8), Bytes(e.Request.Content));
       } else r = Assets.Get(Uri.UnescapeDataString(uri.AbsolutePath));
-      e.Response = env.CreateWebResourceResponse(r.Body == null ? null : new MemoryStream(r.Body), r.Code, r.Code == 200 ? "OK" : "Error", "Content-Type: " + r.Type + "\nCache-Control: no-store");
+      e.Response = env.CreateWebResourceResponse(r.Body == null ? null : new MemoryStream(r.Body), r.Code, r.Code == 200 ? "OK" : "Error", "Content-Type: " + r.Type + "\nCache-Control: no-store" +
+        "\nCross-Origin-Opener-Policy: same-origin\nCross-Origin-Embedder-Policy: require-corp"); // 有这两行才给 SharedArrayBuffer：core/hooks.mjs 要用它等一下再试
     }
 
     static byte[] Bytes(Stream s) {
