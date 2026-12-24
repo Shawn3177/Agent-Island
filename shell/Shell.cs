@@ -127,7 +127,7 @@ namespace AgentIsland {
       var kind = e.ProcessFailedKind;
       Program.Log("内核出事：" + kind + " " + e.Reason);
       if (kind != CoreWebView2ProcessFailedKind.BrowserProcessExited && kind != CoreWebView2ProcessFailedKind.RenderProcessExited && kind != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) return;
-      if (!script && (DateTime.Now - born).TotalSeconds > 30) Program.Restart();
+      again = !script && (DateTime.Now - born).TotalSeconds > 30;
       Quit(1);
     }
 
@@ -143,10 +143,20 @@ namespace AgentIsland {
     bool ready;
     void Flush() {
       ready = true;
-      while (early.Count > 0) view.CoreWebView2.PostWebMessageAsJson(early.Dequeue());
+      try {
+        while (early.Count > 0) view.CoreWebView2.PostWebMessageAsJson(early.Dequeue());
+      } catch (InvalidOperationException) { // 内核刚没了：Failed 会来收拾
+        early.Clear();
+      }
     }
 
+    /// 退出以后再开一个新的。
+    public void Again() { again = true; }
+    bool again, leaving;
+
     public void Quit(int code) {
+      if (leaving) return;
+      leaving = true;
       Program.ExitCode = code;
       if (tray != null) tray.Visible = false;
       Hide();
@@ -155,6 +165,7 @@ namespace AgentIsland {
       } catch { } // 内核已经没了
       Edge.Kill(profile);
       if (script) Edge.Forget(profile);
+      if (again) Program.Restart(); // 要在内核都结束以后：新的那个用同一份缓存，先开了会被上面一起结束掉
       Application.ExitThread();
     }
 

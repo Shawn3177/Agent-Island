@@ -1,9 +1,9 @@
-// 胶囊各层、面板各页、右键菜单里的内容：状态（主进程推来的 view、settings，页面自己的 ui）→ HTML。纯函数，不碰页面。
+// 胶囊各层、面板各页、右键菜单里的内容：状态（主程序推来的 view、settings，页面自己的 ui）→ HTML。纯函数，不碰页面。
 // 模板里不写 style（页面的安全策略会拦掉）和颜色；一直在的东西带 data-k，就地更新时按它认（patch.js）。
 
 let strings = {};
 export const setStrings = (dict) => (strings = dict);
-/** 界面文字：主进程按当前语言发来的那一份（core/i18n.mjs）；带 n 的，n 为 1 且有 `键_one` 时用它。 */
+/** 界面文字：主程序按当前语言发来的那一份（core/i18n.mjs）；带 n 的，n 为 1 且有 `键_one` 时用它。 */
 export function T(key, params = {}) {
   const str = (params.n === 1 && strings[`${key}_one`]) || strings[key] || key;
   return str.replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? ''));

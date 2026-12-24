@@ -31,7 +31,7 @@ registerHooks({
 });
 process.getCreationTime ??= () => Date.now();
 
-// 主进程一直开着的那些（计时、端口、看目录）不拦着测试结束，每条测试完了收掉。
+// 主程序一直开着的那些（计时、端口、看目录）不拦着测试结束，每条测试完了收掉。
 const real = { setInterval, watch: fs.watch, createServer: http.createServer };
 let opened = [];
 globalThis.setInterval = (...a) => {
@@ -135,7 +135,7 @@ async function start(dir, { settings = {}, files = {}, execPath = process.execPa
 const SEND = [...new RegExp(/const SEND = \[([^\]]+)\]/).exec(code('shell/js/page.js'))[1].matchAll(/'([\w-]+)'/g)].map((x) => x[1]);
 const RECEIVE = [...new RegExp(/const RECEIVE = \[([^\]]+)\]/).exec(code('shell/js/page.js'))[1].matchAll(/'([\w-]+)'/g)].map((x) => x[1]);
 
-test('通道三头对得上：页面能发的主进程都接、主进程发的页面都收；窗口建出来让点击穿透', () =>
+test('通道三头对得上：页面能发的主程序都接、主程序发的页面都收；窗口建出来让点击穿透', () =>
   inTemp(async (dir) => {
     const m = await start(dir);
     assert.deepEqual(Object.keys(m.channels).sort(), [...SEND, 'answer'].sort());
@@ -173,7 +173,7 @@ test('键盘：借了才还、还了才借；点了别的程序，外壳已经�
     assert.deepEqual(asked(), [true, false, true], '已经交回去了，不再去动前台');
   }));
 
-test('鼠标、贴边、拖动随便来：窗口始终摆在记下的位置该在的地方；只有界面说在岛上时才接点击，挪过窗口就先放开；拖着时听主进程的', () =>
+test('鼠标、贴边、拖动随便来：窗口始终摆在记下的位置该在的地方；只有界面说在岛上时才接点击，挪过窗口就先放开；拖着时听主程序的', () =>
   inTemp((dir) =>
     forAll(6, async (r, seed) => {
       const m = await start(path.join(dir, String(seed)), { settings: { position: { display: 1, edge: r.pick([null, 'top', 'left']), along: 0.3, x: 0.4, y: 0 } } });

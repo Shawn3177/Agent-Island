@@ -1,18 +1,13 @@
 {
   "name": "agent-island",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "屏幕顶上的多 Agent 灵动岛：Claude Code 各会话和 shawn 派出去的活的状态",
   "type": "module",
-  "main": "main.mjs",
   "scripts": {
-    "setup": "node node_modules/electron/install.js && node scripts/app-exe.mjs",
-    "start": "\"node_modules/electron/dist/Agent Island.exe\" .",
-    "test": "node --check preload.cjs && node --test \"test/*.test.mjs\""
-  },
-  "devDependencies": {
-    "electron": "45.2.3",
-    "resedit": "3.1.1"
+    "setup": "node scripts/app-exe.mjs",
+    "start": "\"build/Agent Island.exe\"",
+    "test": "node --test \"test/*.test.mjs\""
   },
   "engines": {
     "node": ">=24"

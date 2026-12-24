@@ -22,21 +22,20 @@
 
 ```powershell
 cd Agent-Island
-npm.cmd install
 npm.cmd run setup
 node core\hooks.mjs install
 npm.cmd start
 ```
 
-- 第三行下载 Electron 本体（Electron 45 起 `npm install` 只装启动器，不自己下载），再用它做出 `node_modules\electron\dist\Agent Island.exe`：名字和图标都是灵动岛自己的，安全软件、任务管理器里认得出来。灵动岛一律用它打开，不用旁边的 `electron.exe`。升级了 Electron 或换了图标要先退出灵动岛、重跑这一行。
-- 第四行往 `~/.claude/settings.json` 里加灵动岛的钩子（打开以后在设置 → 智能体里打开 Claude 那一行的开关也一样）：先存一份原样备份 `settings.json.island-backup-<时间>-<进程号>`，整份写好再换过去，别的钩子不动。已经开着的会话也会生效。删掉用 `uninstall`，查看用 `status`。灵动岛没开时钩子连不上，Claude 照常运行。
+- 第一行把灵动岛的程序编出来，放在 `build\Agent Island.exe`：编译器是 Windows 自带的，不用装东西。改了 `shell\` 里的 C# 或换了图标，要先退出灵动岛、重跑这一行。界面用 Windows 自带的 Edge 内核（WebView2），Windows 11 都有，Windows 10 绝大多数也有。
+- 第二行往 `~/.claude/settings.json` 里加灵动岛的钩子（打开以后在设置 → 智能体里打开 Claude 那一行的开关也一样）：先存一份原样备份 `settings.json.island-backup-<时间>-<进程号>`，整份写好再换过去，别的钩子不动。已经开着的会话也会生效。删掉用 `uninstall`，查看用 `status`。灵动岛没开时钩子连不上，Claude 照常运行。
 - 开机自启：打开以后在设置里打开"开机自动打开"。它在"启动"文件夹（`shell:startup`）里放一个快捷方式 `Agent Island.lnk`，关掉就删掉这个快捷方式。
 - 改了这个目录里的代码，开着的灵动岛会自己重开。
 
 ## 给别人装
 
 - 这是公开仓库，源码就在这里；安装包和更新从本仓库的 Releases 发：https://github.com/Shawn3177/Agent-Island/releases 。
-- 装的是安装包 `Agent-Island-<版本号>.exe`：只装给当前用户，装在 `%LOCALAPPDATA%\Programs\AgentIsland`，不要管理员权限，不用装 Node.js。
+- 装的是安装包 `Agent-Island-<版本号>.exe`（不到 1 MB）：只装给当前用户，装在 `%LOCALAPPDATA%\Programs\AgentIsland`，不要管理员权限，不用装 Node.js。电脑上没有 WebView2 的，安装时从微软下载补装。
 - 装好的灵动岛每 30 分钟看一次发布页：有新版先在后台下好，发布满 2 小时、手上没有活（没有在跑的、等你的、做完没看的，鼠标也不在岛上）时自己装，几秒后回来。设置最下面一行写着版本，点"检查更新"马上查、马上装。安装包的签名对不上不装；没装上的会写出来，自己隔一天再试。
 - 从源码跑的（下面"数据"以上说的那种）不查更新，拉了新代码自己重开；设置里只写版本。
 - Codex 请 Gemini 当顾问：安装包带着 `ask-gemini` 这条命令，用法写在 `skills/ask-gemini/SKILL.md`，叫 Codex 装上这个技能就行。Gemini 只读：不能改文件、不能跑命令。
@@ -61,5 +60,6 @@ npm.cmd start
 - `quota.json`：上次查到的各家额度，打开时先显示它。
 - `settings.json`：提示音、贴边隐入两个开关，语言、外观和灵动岛的位置。开机自动打开、连接 Claude Code 不存这里，每次都看快捷方式在不在、钩子装没装。
 - `update.json`、`update/`：正在装的是哪一版，和下好的安装包；装上了就删掉。
+- `edge/`：Edge 内核自己的缓存，删了会再生成；`edge-<进程号>/` 是跑脚本时临时用的，跑完就删。
 - `ask-gemini/`：空文件夹，Codex 请 Gemini 时在这里跑它，免得它照着项目里自带的配置执行命令。
 - `island.log`：出错记录。

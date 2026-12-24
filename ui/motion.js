@@ -45,7 +45,7 @@ export const chaseX = (phase) => SEG * (-1 + 4.4 * CHASE_EASE(clamp(phase, 0, 1)
 /** 色块跑一圈的关键帧：两头和 chaseX 一样，中间同一条曲线。axis 是 X 或 Y。 */
 export const chaseKeys = (axis) => [{ transform: `translate${axis}(${chaseX(0)}px)`, easing: `cubic-bezier(${CHASE.join(', ')})` }, { transform: `translate${axis}(${chaseX(1)}px)` }];
 
-/** 灵动岛的样子：横向对着主进程给的位置，整颗在窗口里（贴边滑出、靠屏幕两侧时往里收）。win 是窗口的 { w, h }。 */
+/** 灵动岛的样子：横向对着主程序给的位置，整颗在窗口里（贴边滑出、靠屏幕两侧时往里收）。win 是窗口的 { w, h }。 */
 export function pillRect(L, win, w, h) {
   const cx = clamp(L.pillX, w / 2 + 6, win.w - w / 2 - 6);
   return { l: cx - w / 2, t: L.dir === 'up' ? win.h - L.pillGap - h : L.pillGap, w, h };

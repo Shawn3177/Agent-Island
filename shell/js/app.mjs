@@ -9,7 +9,7 @@ export const app = Object.assign(new Emitter(), {
   languages: () => globalThis.process.boot.languages,
   appData: () => globalThis.process.boot.appData,
   exit: (code) => host('exit', code),
-  /** 放开"只开一个"的锁，再开一个新的自己；随后要 exit。 */
+  /** 随后 exit 的时候再开一个新的自己。 */
   restart: () => host('restart'),
 });
 onHost('quit', () => app.emit('quit-asked')); // 有人用 --quit 又开了一次

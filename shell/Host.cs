@@ -145,7 +145,7 @@ namespace AgentIsland {
         case "hotkey": return shell.Hotkey(I(a[0]), I(a[1]));
         // 自己
         case "print": Print(I(a[0]), raw); return null;
-        case "restart": Program.Restart(); return null;
+        case "restart": shell.Again(); return null;
         case "exit":
           var code = I(a[0]);
           shell.BeginInvoke((Action)delegate { shell.Quit(code); }); // 先把这一次的回复送出去
