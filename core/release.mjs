@@ -3,4 +3,4 @@
 export const REPO = 'Shawn3177/Agent-Island';
 export const RELEASES = `https://github.com/${REPO}/releases`;
 // 公钥（ed25519，spki 的 base64）。私钥只在发版的那台电脑上，不进仓库；空着时不查更新，也发不了版。
-export const PUBLIC_KEY = '';
+export const PUBLIC_KEY = 'MCowBQYDK2VwAyEAPUbsmFEknP9FwQf2a+L59mPqUDqQRyhuIWjLo3wvGz4=';
