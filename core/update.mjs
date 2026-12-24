@@ -2,7 +2,6 @@
 // 定时看有没有新版，先在后台下好；发布满 2 小时、手上没有活时才自己装，用户点了就不等这 2 小时。
 // 安装包用私钥签名，程序里只有公钥（core/release.mjs）：签名或内容对不上的一律不装。
 // 联网、开安装包这些由调用方给（main.mjs），测试换成假的。
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isNewer } from './providers.mjs';
@@ -13,30 +12,25 @@ export const WAIT_MS = 2 * HOUR; // 刚发的版本先放一放：发现有问�
 export const RETRY_MS = 24 * HOUR; // 装过一次没装上的，自己不再接着试，免得反复重开
 const STALL_MS = MIN; // 这么久一个字节都没来就算断了
 
-/** 签名盖住的内容：哪一版、哪个文件、多大、内容的指纹、什么时候发的。顺序和写法两边（发版、核对）必须一样。 */
-const signedText = ({ version, file, size, sha256, at }) => Buffer.from(JSON.stringify([version, file, size, sha256, at]));
-
-export const signManifest = (m, privateKey) => ({ ...m, signature: crypto.sign(null, signedText(m), privateKey).toString('base64') });
+/** 签名盖住的内容：哪一版、哪个文件、多大、内容的指纹、什么时候发的。顺序和写法两边（发版 scripts/release.mjs、核对）必须一样。 */
+export const signedText = ({ version, file, size, sha256, at }) => new TextEncoder().encode(JSON.stringify([version, file, size, sha256, at]));
 
 /** 更新信息读回来：写法不对、签名对不上都是 null。 */
-export function readManifest(text, publicKey) {
+export async function readManifest(text, publicKey) {
   try {
     const { signature, ...m } = JSON.parse(text);
     if (!/^\d+\.\d+\.\d+$/.test(m.version) || !/^[\w.-]+\.exe$/.test(m.file) || !(m.size > 0) || !/^[0-9a-f]{64}$/.test(m.sha256) || !Number.isFinite(m.at)) return null;
-    const key = crypto.createPublicKey({ key: Buffer.from(publicKey, 'base64'), format: 'der', type: 'spki' });
-    return crypto.verify(null, signedText(m), key, Buffer.from(signature, 'base64')) ? m : null;
+    const { subtle } = globalThis.crypto;
+    const key = await subtle.importKey('spki', Buffer.from(publicKey, 'base64'), { name: 'Ed25519' }, false, ['verify']);
+    return (await subtle.verify('Ed25519', key, Buffer.from(signature, 'base64'), signedText(m))) ? m : null;
   } catch {
     return null;
   }
 }
 
-/** 这个文件就是更新信息里说的那个：大小、指纹都对。 */
-export async function sameFile(file, m) {
-  if (fs.statSync(file, { throwIfNoEntry: false })?.size !== m.size) return false;
-  const hash = crypto.createHash('sha256');
-  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
-  return hash.digest('hex') === m.sha256;
-}
+/** 内容就是更新信息里说的那个：大小、指纹都对。 */
+const sameBytes = async (bytes, m) => bytes.length === m.size && Buffer.from(await globalThis.crypto.subtle.digest('SHA-256', bytes)).toString('hex') === m.sha256;
+export const sameFile = async (file, m) => fs.statSync(file, { throwIfNoEntry: false })?.size === m.size && sameBytes(fs.readFileSync(file), m);
 
 class Failed extends Error {} // message 是界面上那句话的键
 
@@ -74,45 +68,43 @@ export function createUpdater(io) {
   async function latest() {
     const res = await io.get(`${io.base}/latest/download/latest.json`, AbortSignal.timeout(20_000));
     if (!res.ok) throw new Error(`更新信息 ${res.status}`);
-    const m = readManifest(await res.text(), io.publicKey);
+    const m = await readManifest(await res.text(), io.publicKey);
     if (!m) throw new Failed('update_bad_file', { cause: new Error('更新信息的签名对不上') });
     return m;
   }
 
-  /** 下到旁边的临时文件，核对过才换成正式的名字；下过、内容没变的直接用。 */
+  /** 全下完、核对过才写成文件；下过、内容没变的直接用。 */
   async function download(m) {
     const file = path.join(io.dir, m.file);
     if (await sameFile(file, m)) return file;
-    fs.rmSync(io.dir, { recursive: true, force: true });
-    fs.mkdirSync(io.dir, { recursive: true });
     const stop = new AbortController();
     let timer = null;
     const alive = () => {
       clearTimeout(timer);
       timer = setTimeout(() => stop.abort(new Error(`${STALL_MS / 1000} 秒没有动静`)), STALL_MS);
     };
-    const part = `${file}.part`;
-    const out = await fs.promises.open(part, 'w');
+    const bytes = new Uint8Array(m.size);
+    let got = 0;
     try {
       alive();
       const res = await io.get(`${io.base}/download/v${m.version}/${m.file}`, stop.signal);
       if (!res.ok) throw new Error(`安装包 ${res.status}`);
-      let got = 0;
       for await (const chunk of res.body) {
         alive();
+        if (got + chunk.length > m.size) throw new Failed('update_bad_file', { cause: new Error('安装包比说好的大') });
+        bytes.set(chunk, got);
         got += chunk.length;
-        if (got > m.size) throw new Failed('update_bad_file', { cause: new Error('安装包比说好的大') });
-        await out.write(chunk);
         show('loading', { version: m.version, percent: Math.floor((got / m.size) * 100) });
       }
     } catch (e) {
       throw e instanceof Failed ? e : new Failed('update_broken', { cause: e });
     } finally {
       clearTimeout(timer);
-      await out.close();
     }
-    if (!(await sameFile(part, m))) throw new Failed('update_bad_file', { cause: new Error('安装包的内容对不上') });
-    fs.renameSync(part, file);
+    if (got !== m.size || !(await sameBytes(bytes, m))) throw new Failed('update_bad_file', { cause: new Error('安装包的内容对不上') });
+    fs.rmSync(io.dir, { recursive: true, force: true });
+    fs.mkdirSync(io.dir, { recursive: true });
+    fs.writeFileSync(file, bytes);
     return file;
   }
 

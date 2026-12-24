@@ -6,11 +6,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # 不用装 Electron：主进程和界面都在测试给的假环境里跑。
+      # 外壳（shell/）只能在 Windows 上编和跑；编译器和 Edge 内核都是系统自带的。
       - run: npm test

@@ -3,7 +3,7 @@ body { font: 13px/1.35 Inter, 'Microsoft YaHei UI', 'PingFang SC', sans-serif; c
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 
 /* 颜色只在这两段里定：下面的样式一律用这些名字（test/island.test.mjs 守着），深浅两套一一对应。
-   外观由设置里的"外观"决定：主进程把 nativeTheme.themeSource 设成 system / dark / light，这里跟着 prefers-color-scheme 换。 */
+   外观由设置里的"外观"决定：主程序让内核按 system / dark / light，这里跟着 prefers-color-scheme 换。 */
 :root {
   --spring: cubic-bezier(.34, 1.56, .64, 1); --dur: 520ms; --settle: cubic-bezier(.32, .72, 0, 1);
   --bg: #0A0A0C; --fg: #E8EAEE; --fg2: #C9CED6; --fg3: #A3ABB8; --muted: #8B93A1; --faint: #6F7785;

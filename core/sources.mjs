@@ -102,8 +102,8 @@ function readBytes(file, from, to) {
 export function jsonlTail(file, from = 0) {
   let next = Math.max(0, from - 1); // 往前退一个字节：from 正好在行首时，丢掉的"半行"就是前一行的换行符
   let skip = from > 0;
-  let seen = -1;
-  return () => {
+  let seen = -1; // 上次读到时文件多大；-1 是还没读全
+  const read = () => {
     const size = fs.statSync(file, { throwIfNoEntry: false })?.size ?? seen;
     if (size === seen) return [];
     if (size < next) [next, skip] = [0, false];
@@ -117,7 +117,12 @@ export function jsonlTail(file, from = 0) {
     next += end;
     return readJsonLines(buf.toString('utf8', start, end));
   };
+  /** 文件现在这么大的话，还有没有没读过的。 */
+  return Object.assign(read, { behind: (size) => size !== seen && !(size < 0 && seen >= 0) });
 }
+
+/** 几个文件现在多大（没有的是 -1）。灵动岛里一次就能问完（shell/js/node/fs.mjs），Node 里一个个问。 */
+export const sizesOf = (files) => fs.sizesSync?.(files) ?? files.map((f) => fs.statSync(f, { throwIfNoEntry: false })?.size ?? -1);
 
 /** 文件第一行（Codex 记录的第一行是 session_meta，几十 KB）；还没写完、读不了是 null。 */
 export function firstLine(file) {

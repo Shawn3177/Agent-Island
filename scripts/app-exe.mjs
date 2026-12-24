@@ -1,50 +1,41 @@
-// 做出灵动岛自己的程序 node_modules/electron/dist/Agent Island.exe：把 Electron 官方的 electron.exe 复制一份，换上灵动岛的名字和图标。
-//   npm run setup（下载 Electron 本体，再跑这个）
-// 安全软件、任务管理器显示的是程序文件里写的名字：直接用 electron.exe 跑，它们显示 "Electron"，认不出是灵动岛。
-// 放在 electron.exe 旁边：它要用同一个目录里的运行库。Electron 升级、改了 assets/icon.ico 都要重做一次。
+// 编出灵动岛自己的程序（shell/ 里的 C#），放到 build/Agent Island.exe。
+//   node scripts/app-exe.mjs     （npm run setup 也会跑它）
+// 编译器是 Windows 自带的（.NET Framework 4 的 csc.exe），不用装东西；开着的灵动岛要先退出，不然换不了文件。
+// 旁边两个 dll 是微软的 WebView2 开发包（shell/lib，来源写在那里的 README.md），程序靠它们用系统自带的 Edge 内核。
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit';
 
-const NAME = 'Agent Island';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const DIST = path.join(ROOT, 'node_modules', 'electron', 'dist');
-const OUT = path.join(DIST, `${NAME}.exe`);
+const SHELL = path.join(ROOT, 'shell');
+const OUT = path.join(ROOT, 'build');
 
-/** electron.exe 换上灵动岛的名字和图标，返回做好的程序。version 不给就留着 Electron 的版本号。 */
-export function islandExe({ name = NAME, version } = {}) {
-  const exe = NtExecutable.from(fs.readFileSync(path.join(DIST, 'electron.exe')));
-  const res = NtExecutableResource.from(exe);
-
-  const [icon] = Resource.IconGroupEntry.fromEntries(res.entries);
-  const ico = Data.IconFile.from(fs.readFileSync(path.join(ROOT, 'assets', 'icon.ico')));
-  Resource.IconGroupEntry.replaceIconsForResource(res.entries, icon.id, icon.lang, ico.icons.map((i) => i.data));
-
-  // 版权留着 Electron 的；公司名换掉：改过的文件不再是 GitHub 发布的那一个。
-  const [info] = Resource.VersionInfo.fromEntries(res.entries);
-  for (const lang of info.getAllLanguagesForStringValues()) {
-    info.setStringValues(lang, { FileDescription: name, ProductName: name, CompanyName: name, InternalName: name, OriginalFilename: `${name}.exe` });
-    if (version) {
-      info.setFileVersion(version, lang.lang);
-      info.setProductVersion(version, lang.lang);
-    }
+/** 编到 dir 里，返回程序的路径。 */
+export function buildExe(dir, { name = 'Agent Island', version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version } = {}) {
+  const csc = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  if (!fs.existsSync(csc)) throw new Error(`没找到 Windows 自带的编译器 ${csc}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const exe = path.join(dir, `${name}.exe`);
+  const info = path.join(dir, 'version.cs');
+  fs.writeFileSync(info, `[assembly: System.Reflection.AssemblyVersion("${version}.0")]\n[assembly: System.Reflection.AssemblyFileVersion("${version}")]\n`);
+  try {
+    const sources = fs.readdirSync(SHELL).filter((f) => f.endsWith('.cs')).map((f) => path.join(SHELL, f));
+    execFileSync(csc, ['-nologo', '-utf8output', '-target:winexe', '-platform:x64', '-optimize', '-warn:4', '-warnaserror', `-out:${exe}`, `-win32manifest:${path.join(SHELL, 'app.manifest')}`, `-win32icon:${path.join(ROOT, 'assets', 'icon.ico')}`, `-r:${path.join(SHELL, 'lib', 'Microsoft.Web.WebView2.Core.dll')}`, '-r:System.Web.Extensions.dll', ...sources, info], { encoding: 'utf8', stdio: 'pipe' });
+  } catch (e) {
+    throw new Error(e.stdout?.trim() || e.message);
+  } finally {
+    fs.rmSync(info, { force: true });
   }
-  info.outputToResourceEntries(res.entries);
-  res.outputResource(exe);
-  return Buffer.from(exe.generate());
+  for (const f of ['Microsoft.Web.WebView2.Core.dll', 'WebView2Loader.dll']) fs.copyFileSync(path.join(SHELL, 'lib', f), path.join(dir, f));
+  return exe;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  // 先写到旁边再换过去：写到一半断了，原来的还能用。
-  const tmp = `${OUT}.tmp`;
-  fs.writeFileSync(tmp, islandExe());
   try {
-    fs.renameSync(tmp, OUT);
+    console.log(`做好了：${buildExe(OUT)}`);
   } catch (e) {
-    fs.rmSync(tmp, { force: true });
-    console.error(`换不上 ${OUT}（${e.code}）：灵动岛开着的话先退出，再跑一次`);
-    process.exit(1);
+    console.error(`没编成（灵动岛开着的话先退出，再跑一次）：\n${e.message}`);
+    process.exitCode = 1;
   }
-  console.log(`做好了：${OUT}`);
 }

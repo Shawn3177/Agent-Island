@@ -4,6 +4,7 @@
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
+!include WordFunc.nsh
 
 Name "${NAME}"
 OutFile "${OUT}"
@@ -38,6 +39,48 @@ LangString FAILED ${LANG_SIMPCHINESE} "没装成：有文件写不进去。看�
 
 !define APP "$INSTDIR\${NAME}.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
+
+; The island draws with Microsoft Edge WebView2, a part of Windows 11 that nearly every Windows 10 has too. It keeps itself up to date.
+; 137 is the first version that can check the signature of an update; an older one is brought up to date the same way as a missing one.
+!define WEBVIEW_MIN "137.0"
+!ifndef WEBVIEW_KEY
+  !define WEBVIEW_KEY "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+  !define WEBVIEW_URL "https://go.microsoft.com/fwlink/p/?LinkId=2124703" ; Microsoft's own small installer
+!endif
+LangString NO_WEBVIEW ${LANG_ENGLISH} "${NAME} needs Microsoft Edge WebView2, which this computer does not have, and it could not be downloaded. Check the network, or install it from Microsoft's page (OK opens it), then run this again."
+LangString NO_WEBVIEW ${LANG_SIMPCHINESE} "灵动岛要用微软的 Edge WebView2，这台电脑上没有，刚才也没能下载下来。检查一下网络再运行一次，或者点$\"确定$\"打开微软的页面自己装。"
+LangString GET_WEBVIEW ${LANG_ENGLISH} "Getting Microsoft Edge WebView2..."
+LangString GET_WEBVIEW ${LANG_SIMPCHINESE} "正在装微软的 Edge WebView2……"
+
+; $R0 is 1 when WebView2 is there and new enough. It is registered for the computer or for this user.
+Function HasWebView
+  StrCpy $R0 0
+  ReadRegStr $R1 HKLM "${WEBVIEW_KEY}" "pv"
+  ${If} $R1 == ""
+    ReadRegStr $R1 HKCU "${WEBVIEW_KEY}" "pv"
+  ${EndIf}
+  ${If} $R1 != ""
+    ${VersionCompare} "$R1" "${WEBVIEW_MIN}" $R2 ; 2: the first one is older
+    ${If} $R2 != 2
+      StrCpy $R0 1
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function GetWebView
+  Call HasWebView
+  ${If} $R0 == 1
+    Return
+  ${EndIf}
+  DetailPrint "$(GET_WEBVIEW)"
+  InitPluginsDir
+  nsExec::Exec '"$SYSDIR\curl.exe" -fsSL --retry 2 -o "$PLUGINSDIR\webview2.exe" "${WEBVIEW_URL}"'
+  Pop $R1
+  ${If} $R1 == 0
+    ExecWait '"$PLUGINSDIR\webview2.exe" /silent /install'
+    Call HasWebView
+  ${EndIf}
+FunctionEnd
 
 ; Asks the running island to quit (it finishes changing hooks first) and waits until its program file can be replaced.
 ; Codex hooks and ask-gemini run the same program; they hold it too. $R0 is 1 when it is free.
@@ -94,6 +137,14 @@ Function GiveUp
 FunctionEnd
 
 Section
+  Call GetWebView
+  ${If} $R0 == 0
+    ; An update that runs by itself says nothing: the old version stays and works.
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "$(NO_WEBVIEW)" /SD IDCANCEL IDCANCEL +2
+    ExecShell "open" "https://developer.microsoft.com/microsoft-edge/webview2/consumer/"
+    Call GiveUp
+  ${EndIf}
+
   ; Everything goes into a folder next to the old one first, then the two change places: never half old and half new.
   ; File only sets the error flag when it cannot write in a silent install; it does not stop.
   RMDir /r "$INSTDIR.new"
@@ -131,6 +182,7 @@ Section
     Call GiveUp
   ${EndIf}
   RMDir /r "$INSTDIR.old"
+  RMDir /r "$APPDATA\agent-island" ; the cache of 1.0.0, which came with a whole browser of its own
   SetOutPath "$INSTDIR"
 
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "${APP}" "" "$INSTDIR\resources\app\assets\icon.ico"
@@ -158,11 +210,15 @@ Section Uninstall
   ${EndIf}
 
   ; Take the island's own hooks out of Claude Code and Codex; other hooks stay.
-  System::Call 'kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")'
   nsExec::Exec '"${APP}" "$INSTDIR\resources\app\core\hooks.mjs" uninstall'
   Pop $R1
   nsExec::Exec '"${APP}" "$INSTDIR\resources\app\core\codexHooks.mjs" uninstall'
   Pop $R1
+
+  ; What the browser engine cached and what a half-done update left. The settings stay.
+  ReadEnvStr $R1 USERPROFILE
+  RMDir /r "$R1\.agent-shawn\island\edge"
+  RMDir /r "$R1\.agent-shawn\island\update"
 
   Delete "$SMSTARTUP\${NAME}.lnk"
   Delete "$SMPROGRAMS\${NAME}.lnk"

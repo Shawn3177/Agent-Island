@@ -2,11 +2,11 @@
 
 屏幕上方的一颗小胶囊，看着你的 AI 编程助手：Codex、Claude 在干什么、哪件事在等你点头、哪件做完了、额度还剩多少。Codex 要你批准操作时，直接在胶囊上点，不用切窗口；还能让 Codex 请 Gemini 当顾问。
 
-**[下载最新版](https://github.com/Shawn3177/Agent-Island/releases/latest)**（只有 Windows 版：10 / 11，64 位）
+**[下载最新版](https://github.com/Shawn3177/Agent-Island/releases/latest)**（只有 Windows 版：10 / 11，64 位；不到 1 MB）
 
 ## 装
 
-1. 下载 `Agent-Island-版本号.exe`，双击就装好，不要管理员权限。Windows 可能会弹"已保护你的电脑"，因为这个安装包没有买代码签名证书：点"更多信息 → 仍要运行"。
+1. 下载 `Agent-Island-版本号.exe`，双击就装好，不要管理员权限。Windows 可能会弹"已保护你的电脑"，因为这个安装包没有买代码签名证书：点"更多信息 → 仍要运行"。界面用的是 Windows 自带的 Edge；少数 Windows 10 上没有，安装时会从微软下载补上，要等一会儿。
 2. 装完屏幕上方会出现小胶囊。右键它，打开"智能体"：在用的 Codex 一般已经在里面，没有的点右上角加号加进来。
 3. 用同样的办法加上 Gemini。没装的点"安装"，会打开一个窗口跑官方的安装命令，装好接着弹登录。Gemini 装的是 Google 的 Antigravity 命令行（`agy`），名字对不上是正常的。
 

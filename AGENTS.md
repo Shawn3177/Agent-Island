@@ -1,20 +1,23 @@
 # Agent Island Agent Instructions
 
-- Node 24，ESM，Electron 45。用法和数据格式见 `README.md`，踩过的坑见 `MEMORY.md`。
-- `npm test` 不到 10 秒，不需要装 Electron，改完都跑。
+- 只有 Windows 版。程序是一个 C# 小外壳（`shell/`），界面和逻辑是网页那一套，用系统自带的 Edge 内核（WebView2）跑；没有第三方依赖。用法和数据格式见 `README.md`，踩过的坑见 `MEMORY.md`。
+- `npm test` 十几秒，要 Node 24，不用装别的，改完都跑。
 
 ## 哪样东西在哪
 
-- `core/` 零依赖，不碰 Electron；要用外面的东西（跑命令、看文件、开窗口）由调用方给，测试换成假的。
+- `shell/` 外壳：
+  - C#：`Program.cs`（命令行、只开一个）、`Shell.cs`（那一扇窗口、键盘、托盘、鼠标在哪）、`Host.cs`（主程序能叫外壳做的事都在这张单子上）、`Files.cs`（文件、给页面的代码文件、内核的进程）、`Run.cs`（跑命令、收钩子的服务、联网）、`CodexHook.cs`（Codex 的钩子跑的就是它）、`Win.cs`（直接叫 Windows 的）。
+  - `js/`：`page.js`（页面最先跑的，起主程序的 Worker）、`boot.mjs`（Worker 最先跑的）、`host.mjs`（怎么叫外壳）、`app.mjs`（窗口、托盘、屏幕换算，`main.mjs` 用的就是它）、`node/`（替 `node:fs` 这些的，只做了用到的）。
+- `core/` 零依赖，照 Node 的写法引 `node:fs` 这些：测试在 Node 里跑，灵动岛里由外壳换成 `shell/js/node/` 的。要用外面的东西（跑命令、看文件、开窗口）由调用方给，测试换成假的。
   - 状态：`model.mjs`（钩子事件、会话、派活记录 → 界面要的内容，纯函数）、`text.mjs`（文字和时间怎么写）、`i18n.mjs`（中英文）、`settings.mjs`（设置读回来、名单怎么改）。
   - 读：`sources.mjs`（本机文件，接着读、看着目录）、`codex.mjs`（Codex 桌面版的会话，要自己勤着看，不能只等通知）、`quota.mjs`（三家额度的解析和什么时候查）。
-  - 答题：`server.mjs`（收钩子）、`holds.mjs`（扣着没回的请求）、`answer.mjs`（什么能在岛上答、回复怎么拼）、`codexHookClient.mjs`（Codex 的钩子跑的就是它）。
+  - 答题：`server.mjs`（收钩子）、`holds.mjs`（扣着没回的请求）、`answer.mjs`（什么能在岛上答、回复怎么拼）、`codexReply.mjs`（给 Codex 的决定放在哪）。
   - 钩子：`hooks.mjs`（Claude 的，和改设置文件的公用做法）、`codexHooks.mjs`（Codex 的，和替用户信任）、`latest.mjs`（连点时只认最后一次）。
   - 智能体：`providers.mjs`（一家一条，有什么、怎么装、怎么查、怎么更新）、`agents.mjs`（安装、登录、退出、更新、刷新）、`run.mjs`（跑命令、开窗口）。
   - 位置：`layout.mjs`。
   - 更新：`update.mjs`（查、下、核对、什么时候装）、`release.mjs`（从哪拿更新、公钥）。
   - 给 Codex 用的：`askGemini.mjs`（`bin/ask-gemini.cmd` 跑它，技能在 `skills/ask-gemini/`，为什么这么设计在 `docs/ask-gemini.md`）。
-- `scripts/release.mjs` 发版，`scripts/installer.nsi` 是安装包，`CHANGELOG.md` 写每一版的变化（给用的人看），`docs/release-readme.md` 是发布页的首页。
+- `scripts/app-exe.mjs` 编程序（`npm run setup`），`scripts/release.mjs` 发版，`scripts/installer.nsi` 是安装包，`CHANGELOG.md` 写每一版的变化（给用的人看），`docs/release-readme.md` 是发布页的首页。
 - `main.mjs` 只接线：窗口、拖动、键盘、托盘、设置、额度的命令。
 - `ui/` 是原生 JS，不构建：`pages.js` 状态 → HTML（纯函数）、`patch.js` 就地更新、`motion.js` 位置和小环的路线（纯计算）、`island.js` 鼠标、键盘、计时和画。
 
@@ -27,16 +30,20 @@
 - 用户看得见的文字都进 `core/i18n.mjs`，中英文各一份；日志不翻。存进状态的提示只记代号和参数，显示时才拼。
 - 颜色只写在 `ui/island.css` 开头的深浅两段。白色的单色 logo 在 `pages.js` 的 `LOGOS` 里标 `mono`。
 - 别家的命令用 `findCommand` 找、`runCli` 跑；点击穿透只在 `passThrough` 里切；退出和重开只走 `exitWhenSettled`（`source.test.mjs`）。
-- 鼠标在不在岛上只由 `island.js` 的 `pointerOver` 判断：页面自己的鼠标事件和主进程 `watchCursor` 发来的位置都走它。前台是管理员权限的程序时，页面收不到移动，只有后者。
+- 鼠标在不在岛上只由 `island.js` 的 `pointerOver` 判断：页面自己的鼠标事件和主程序 `watchCursor` 发来的位置都走它。窗口让点击穿透时页面收不到移动，只有后者。
 - 贴边缩着和滑出来用同一个窗口，胶囊自己收成那条进度条：换窗口那一下没法过渡。
 - 只在窗口被最小化、藏起来时才重新置顶，不定时置顶。
-- 窗口平时不接键盘；`setKeyboard` 里交回的先后不能换（原因写在那里）。
+- 窗口平时不接键盘；借和还都在 `Shell.cs` 的 `Keyboard`。
+- `shell/*.cs` 只写 C# 5 的语法（用 Windows 自带的编译器编），有一个警告就编不过。`Host.cs` 加了一件事，`shell/js/` 里要有对应的叫法。
+- `core/`、`main.mjs` 用到 Node 里新的一样，要在 `shell/js/node/` 补上，并在 `test/shims.test.mjs` 或 `test/shell-probe.mjs` 里和真 Node 对一遍。
+- 每叫一次外壳要 1.5 毫秒左右：反复要问的，想办法一次问完（`sizesOf`）。
+- 页面叫不动外壳，只有主程序能（钥匙见 `Files.cs` 的 `Assets`）；页面能请主程序做的只有 `page.js` 那张单子上的。
 - `dispatches.jsonl` 由 agent-shawn 仓库的 `src/island-log.mjs` 写，格式改了两边一起改。
 - 有两种跑法：从源码跑的（改了代码自己重开，不查更新）和用安装包装的（`main.mjs` 的 `INSTALLED`）。`main.mjs` 里用到程序或目录位置的，两种都要对。
 - 装到别人电脑上的文件写在 `scripts/release.mjs` 的 `APP_FILES`，加了新的顶层目录要补进去（`release.test.mjs`）。代码在安装包里看得到：不写只有自己该知道的东西。
 - 更新地址、公钥、`signedText` 的写法、安装目录改了，装着旧版的就更新不了、技能就找不到程序：不改。
 - 改了 `core/hooks.mjs` 的事件表，重跑一次 `node core/hooks.mjs install`。
-- 图标：`assets/icon.svg` 是源文件，和 SL Tools、Skills Manage 同一个系列：天蓝到樱花粉的斜向渐变，只用两种颜色，明暗和鲜艳度对齐它们，圆球居中、三个一样大。改了要重新导出 `icon.ico`（16 到 256，每个尺寸单独渲染）和 `icon.png`，退出灵动岛重跑 `npm run setup`；升级 Electron 也要重跑。打开灵动岛一律用 `Agent Island.exe`，不用 `electron.exe`。
+- 图标：`assets/icon.svg` 是源文件，和 SL Tools、Skills Manage 同一个系列：天蓝到樱花粉的斜向渐变，只用两种颜色，明暗和鲜艳度对齐它们，圆球居中、三个一样大。改了要重新导出 `icon.ico`（16 到 256，每个尺寸单独渲染）和 `icon.png`，退出灵动岛重跑 `npm run setup`。
 
 ## 用户定的
 
@@ -56,12 +63,13 @@
 
 - `test/*.test.mjs` 大多是属性测试：随机造输入，成立的是一条规矩而不是一个例子。没通过时报第几组，`ISLAND_CASE=<组号> node --test test/<文件>` 只跑那一组；`ISLAND_RUNS=20` 多跑 20 倍。
 - `proofs.test.mjs` 不靠随机：把有限的情况全走一遍（连点、扣着的请求、登录先后、每个像素、每个断点）。改了 `latest`、`holds`、`agents`、`layout` 先看它。
-- `ui.test.mjs` 用 `page.mjs` 的假页面真的跑 `ui/island.js`；`main.test.mjs` 用假的 Electron 真的跑 `main.mjs`。假页面不算布局和动画：那些要在真实屏幕上看。
+- `ui.test.mjs` 用 `page.mjs` 的假页面真的跑 `ui/island.js`；`main.test.mjs` 用假的外壳真的跑 `main.mjs`；`shell.test.mjs` 真的把外壳编出来跑，同一段脚本和 Node 的结果对。假页面不算布局和动画：那些要在真实屏幕上看。
 - 修 bug 先加一条会失败的测试，能写成规矩的不写成例子。
 
 ## 在真实屏幕上验收
 
-- 不动用户开着的那个。另起一个测试实例：`SHAWN_ISLAND_DIR` 指临时目录、`--user-data-dir` 另给一个目录、临时把 `core/server.mjs` 的 `HOOK_PORT` 改成别的端口，加 `--remote-debugging-port`；端口改回再提交。用 DevTools 协议 `Runtime.evaluate` 逐帧读位置，`Page.captureScreenshot` 带 `clip` 放大截图。
+- 不动用户开着的那个。把代码和编好的 `build/` 抄到临时目录，在副本里把 `core/server.mjs` 的 `HOOK_PORT`、`main.mjs` 的 `HOTKEY` 改掉，`SHAWN_ISLAND_DIR` 指临时目录再开（数据目录不同就不算同一个灵动岛）。环境变量 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334` 打开 DevTools：`page` 是界面，`worker` 是主程序，`Runtime.evaluate` 逐帧读位置。透明、阴影要截真实的屏幕看。
+- 试安装包：换个名字、端口、更新地址和钥匙打包，`USERPROFILE`、`APPDATA`、`LOCALAPPDATA` 指临时目录，从上一个发布的版本更新过来走一遍。
 - 试智能体页：副本里 `main.mjs` 的 `apps` 换成空的（不然点"登录"会打开用户真装着的 App），`APPDATA`、`LOCALAPPDATA`、`USERPROFILE` 指临时目录；安装命令换成本机起的假脚本、假 npm 仓库，不真装。
 - 模拟钩子事件：把 UTF-8 的 JSON 文件 POST 到 `/hook`（Git Bash 里 curl 直接带中文会变乱码）。
 - 看窗口用 computer-use 的 `app_screenshot`，不用全屏 `screenshot`（它会把没授权的窗口全部最小化）。灵动岛平时让点击穿透，点它之前先把鼠标移上去等一下；贴边改 `settings.json` 的 `position` 再重开。

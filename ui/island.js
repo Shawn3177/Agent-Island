@@ -1,4 +1,4 @@
-// 灵动岛的页面：主进程有变化时推来状态（view）、窗口摆法（layout）和设置（settings），这里画出来、处理鼠标和键盘。
+// 灵动岛的页面：主程序有变化时推来状态（view）、窗口摆法（layout）和设置（settings），这里画出来、处理鼠标和键盘。
 // 胶囊、四层内容、面板和菜单是一直在的同一批元素（index.html），只改大小、显隐和里面的内容：元素不换，弹性过渡才接得上。
 // 内容在 pages.js，就地更新在 patch.js，位置和小环的路线在 motion.js。点击在按下时就生效（不等松开）：内容随时会换，按下和松开之间可能已经不是同一个了。
 import { barRect, CHASE_MS, chaseKeys, chasePhase, clamp, CLOSE_DELAY, CLOSE_MS, flightKeys, OPEN_MS, pillRect } from './motion.js';
@@ -25,7 +25,7 @@ const ui = {
   layout: { mode: 'float', edge: null, dir: 'down', pillX: 360, pillGap: 6, origin: null }, // 窗口摆法，见 core/layout.mjs
   // 面板：开着没有、固定没有、哪一页（pages.js 的 pageKey）、哪一家的记录 / 详情、详情从哪进来的（返回回到那里）、等第二下确认的是什么
   ...CLOSED, detail: null, detailFrom: 'agents', confirm: null,
-  // 鼠标：在不在岛上、在不在贴边那一条上、窗口是不是让点击穿透、页面上一次自己收到鼠标事件的时间、主进程看到的位置、按着胶囊、拖着
+  // 鼠标：在不在岛上、在不在贴边那一条上、窗口是不是让点击穿透、页面上一次自己收到鼠标事件的时间、主程序看到的位置、按着胶囊、拖着
   hover: false, dockHover: false, passing: true, pointerAt: -Infinity, cursor: null, press: null, dragging: false,
   peekSince: 0,
   // 每件急事、每件做完的第一次显示出来的时间；现在亮着的那件做完的；提醒、答题卡、"已答"有没有占着胶囊；上一次弹过的那件
@@ -71,7 +71,7 @@ on('settings', (s) => {
 });
 on('layout', (layout) => {
   const { layout: before, shape: from } = ui;
-  // 窗口挪了地方（主进程先挪窗口、再通知这里）：旧窗口里的位置换算到新窗口要加上这个差。
+  // 窗口挪了地方（主程序先挪窗口、再通知这里）：旧窗口里的位置换算到新窗口要加上这个差。
   const shift = before.origin ? { x: before.origin.x - layout.origin.x, y: before.origin.y - layout.origin.y } : { x: 0, y: 0 };
   // 飞到一半又反过来（刚缩回又碰到条、展开途中关掉贴边）：不再算新路线，小环原地淡掉，胶囊顺着过渡就地掉头。
   const interrupted = Boolean(ui.flight);
@@ -102,7 +102,7 @@ on('layout', (layout) => {
   el.pill.classList.toggle('hold', Boolean(flying && closing));
   render();
   if (flying) startFlight(opening, { ...from, pill: { ...from.pill, l: from.pill.l + shift.x, t: from.pill.t + shift.y } });
-  // 主进程摆完窗口一律先让点击穿透；鼠标其实还停在上面的话马上要回来，不然下一下点到后面的窗口。
+  // 主程序摆完窗口一律先让点击穿透；鼠标其实还停在上面的话马上要回来，不然下一下点到后面的窗口。
   ui.passing = true;
   if (docked ? ui.dockHover : ui.hover) {
     ui.passing = false;
@@ -120,7 +120,7 @@ on('open-settings', () => {
 /**
  * 鼠标在不在接鼠标的那块上（不贴边时是岛，贴边时是挨边那一条）：接住点击还是放给后面的窗口，悬停展开、碰到条滑出也从这里起。
  * 两个来源都走这里：页面自己的每个鼠标事件按落在哪个元素上判断（不只看进出，接住时鼠标已经不在上面也能马上放开），
- * 和主进程看到的鼠标位置（前台是管理员权限的程序时，页面在穿透期间收不到鼠标移动）。
+ * 和主程序看到的鼠标位置（前台是管理员权限的程序时，页面在穿透期间收不到鼠标移动）。
  */
 function pointerOver(over) {
   if (over === ui.passing) {
@@ -143,14 +143,14 @@ for (const type of ['pointerover', 'pointermove', 'pointerdown', 'pointerup', 'p
   }, { capture: true, passive: true });
 }
 
-// 主进程看到的鼠标位置（窗口坐标，不在窗口里是 -1）和窗口现在是不是让点击穿透。
+// 主程序看到的鼠标位置（窗口坐标，不在窗口里是 -1）和窗口现在是不是让点击穿透。
 on('cursor', (x, y, passing) => {
   Object.assign(ui, { passing, cursor: { x, y } });
   checkCursor();
 });
 
 /**
- * 按主进程发来的位置判断一次。页面 0.2 秒内自己收到过鼠标事件就以页面的为准、先不判：主进程的位置最多晚 50 毫秒，
+ * 按主程序发来的位置判断一次。页面 0.2 秒内自己收到过鼠标事件就以页面的为准、先不判：主程序的位置最多晚 50 毫秒，
  * 拿旧位置一判断，刚离开又会被拉回来一下。等到 0.2 秒过了再按最后发来的位置补判，不然鼠标那时停住就再没人管了。
  */
 function checkCursor() {
@@ -262,7 +262,7 @@ el.dock.addEventListener('pointerdown', () => {
   render();
 });
 
-/** 打开面板的一页并固定住（鼠标晃出去也不收起），顺便请主进程把设置、登录状态发新的来。 */
+/** 打开面板的一页并固定住（鼠标晃出去也不收起），顺便请主程序把设置、登录状态发新的来。 */
 function openPage(page, more) {
   cancel('hover');
   Object.assign(ui, PINNED, { agent: null, page, ...more });
@@ -382,7 +382,7 @@ for (const type of ['pointerdown', 'click']) {
 // ---------- 快捷键和键盘答题 ----------
 // 按一下：有能在岛上答的就打开答题卡（正开着的那张优先），没有就打开面板；贴边缩着的先滑出来。窗口这时才接键盘。
 // 接着键盘时：数字键选第几个选项，退格或左方向键回上一题，Tab 在按钮之间走、回车或空格按下，Esc 收起并把键盘交回去。
-// 答完最后一件、再按一次快捷键、跳到会话、点了别的程序（主进程发 keyboard-off）也交回去。
+// 答完最后一件、再按一次快捷键、跳到会话、点了别的程序（主程序发 keyboard-off）也交回去。
 const kbClosePanel = () => {
   if (ui.kbPanel) Object.assign(ui, CLOSED);
   ui.kbPanel = false;
@@ -558,7 +558,7 @@ function onAnswer({ ans, i }) {
   render();
 }
 
-/** 送到主进程（它照原题拼好回复交给 Claude / Codex）。送到了绿一下，接着打开下一件能答的；没送到（已经在别处答了）就收起。 */
+/** 送到主程序（它照原题拼好回复交给 Claude / Codex）。送到了绿一下，接着打开下一件能答的；没送到（已经在别处答了）就收起。 */
 async function sendAnswer(w, choice, label) {
   ui.answer.busy = true;
   ui.sending = true;
@@ -679,7 +679,7 @@ function render() {
   // 接着键盘时岛上什么都没开着了（卡片在别处答掉、面板被收起、拖走了）：键盘交回去，不吞掉用户接着打的字。
   if (!docked && keyboardIdle()) queueMicrotask(() => keyboardIdle() && endKeyboard(false));
   animate(docked ? [el.chase] : ui.expanded ? [el[mode], el.panel] : [el[mode]]);
-  // 主进程没有变化就不推：提醒、刚做完到点了，"几分钟前检查"要往前走，自己排一次。
+  // 主程序没有变化就不推：提醒、刚做完到点了，"几分钟前检查"要往前走，自己排一次。
   const due = [notice && !docked && ui.seen.get(notice.id) + NOTICE_MS, fresh && ui.seen.get(fresh.id) + DONE_FRESH_MS, ui.expanded && ui.page && now + 10_000].filter(Boolean);
   if (due.length) later('wake', Math.max(0, Math.min(...due) - now) + 1, render);
   else cancel('wake');

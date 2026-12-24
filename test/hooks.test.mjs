@@ -114,7 +114,7 @@ test('改设置文件的时候别人也在存：按新内容重算，谁的都�
 
 // ---------- Codex ----------
 
-const HOOK = codexHook({ exe: 'C:\\Island\\Agent Island.exe', client: 'C:\\Island\\core\\codexHookClient.mjs', replyDir: 'C:\\Users\\a\\island\\codex-replies', platform: 'win32', tmp: '' });
+const HOOK = codexHook({ exe: 'C:\\Island\\Agent Island.exe', replyDir: 'C:\\Users\\a\\island\\codex-replies', tmp: '' });
 const FILE = 'C:\\Users\\a\\.codex\\hooks.json';
 const HASH = codexHookHash(HOOK);
 const orca = { hooks: [{ type: 'command', command: 'orca-hook.cmd', timeout: 10 }] };
@@ -148,24 +148,22 @@ test('Codex 的钩子：装了、升级、卸了，别人的钩子的组号和�
     assert.equal(withoutCodexHook(shared).hooks.PermissionRequest.at(-1).hooks.length, 1);
   }));
 
-test('Codex 的钩子命令：用灵动岛自己的程序当 Node 跑、错误全吞、永远退出 0；路径会被命令行另作解释的、在临时目录里的不装', () => {
-  assert.equal(HOOK.commandWindows, `set "ELECTRON_RUN_AS_NODE=1"&& "C:\\Island\\Agent Island.exe" "C:\\Island\\core\\codexHookClient.mjs" ${CODEX_HOOK_MARK} ${CODEX_HOOK_URL} "C:\\Users\\a\\island\\codex-replies" 2>NUL & exit /b 0`);
-  assert.match(HOOK.command, /^ELECTRON_RUN_AS_NODE=1 ".+" 2>\/dev\/null; exit 0$/);
-  assert.ok(HOOK.timeout > 125, 'Codex 等得比钩子脚本久（它最多等灵动岛 125 秒），不然岛上答了也送不回去');
+test('Codex 的钩子命令：用灵动岛自己的程序跑、错误全吞、永远退出 0；路径会被命令行另作解释的、在临时目录里的不装', () => {
+  assert.equal(HOOK.commandWindows, `"C:\\Island\\Agent Island.exe" --codex-hook ${CODEX_HOOK_MARK} ${CODEX_HOOK_URL} "C:\\Users\\a\\island\\codex-replies" 2>NUL & exit /b 0`);
+  assert.ok(HOOK.timeout > 125, 'Codex 等得比钩子程序久（它最多等灵动岛 125 秒），不然岛上答了也送不回去');
   const root = path.parse(process.cwd()).root;
   const at = (...p) => path.join(root, ...p);
-  const make = (more) => codexHook({ exe: at('I', 'e.exe'), client: at('I', 'c.mjs'), replyDir: at('U', 'r'), platform: 'win32', tmp: at('T'), ...more });
+  const make = (more) => codexHook({ exe: at('I', 'e.exe'), replyDir: at('U', 'r'), tmp: at('T'), ...more });
   assert.ok(make({}) && make({ replyDir: at('Tx', 'r') }), '只是名字开头一样的不算在临时目录里');
-  for (const key of ['exe', 'client', 'replyDir']) for (const bad of [at('T', 'x'), at('T', 'a', 'b'), at('50%', 'x'), `${root}a"b`, `${root}a\nb`, '', null]) assert.equal(make({ [key]: bad }), null, `${key} = ${bad}`);
-  for (const c of ['$', '`', '\\']) assert.equal(codexHook({ exe: `/i${c}x`, client: '/c', replyDir: '/r', platform: 'linux', tmp: '' }), null);
+  for (const key of ['exe', 'replyDir']) for (const bad of [at('T', 'x'), at('T', 'a', 'b'), at('50%', 'x'), `${root}a"b`, `${root}a\nb`, '', null]) assert.equal(make({ [key]: bad }), null, `${key} = ${bad}`);
   assert.throws(() => withCodexHook({}, null), /没装/);
 });
 
 test('信任指纹照 Codex 的算法（本机 9 个事件的记录都是这么算出来的）', () => {
   const sha = (s) => `sha256:${crypto.createHash('sha256').update(s).digest('hex')}`;
-  assert.equal(codexHookHash({ type: 'command', command: 'echo hi', timeout: 10 }, 'linux'), sha('{"event_name":"permission_request","hooks":[{"async":false,"command":"echo hi","timeout":10,"type":"command"}]}'));
-  assert.equal(codexHookHash({ type: 'command', command: 'x' }, 'linux'), codexHookHash({ type: 'command', command: 'x', timeout: 600, async: false }, 'linux'), '没写的按 Codex 的默认算');
-  assert.notEqual(codexHookHash(HOOK, 'win32'), codexHookHash(HOOK, 'linux'), 'Windows 上算的是 commandWindows');
+  assert.equal(codexHookHash({ type: 'command', command: 'echo hi', timeout: 10 }), sha('{"event_name":"permission_request","hooks":[{"async":false,"command":"echo hi","timeout":10,"type":"command"}]}'));
+  assert.equal(codexHookHash({ type: 'command', command: 'x' }), codexHookHash({ type: 'command', command: 'x', timeout: 600, async: false }), '没写的按 Codex 的默认算');
+  assert.equal(codexHookHash({ type: 'command', command: 'x', commandWindows: 'y' }), codexHookHash({ type: 'command', command: 'y' }), '有 commandWindows 的算它');
   assert.equal(codexHookHash(null), '');
   assert.equal(codexHookKey('1:0', FILE), `${FILE}:permission_request:1:0`);
 });

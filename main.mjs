@@ -1,5 +1,5 @@
-// 灵动岛主进程：收钩子、读会话和派活记录、算状态推给屏幕上的窗口；窗口摆放、拖动、键盘、托盘和设置。逻辑都在 core/，这里只接线。
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeTheme, net, screen, shell, Tray } from 'electron';
+// 灵动岛主程序：收钩子、读会话和派活记录、算状态推给屏幕上的窗口；窗口摆放、拖动、键盘、托盘和设置。逻辑都在 core/，这里只接线。
+// 它在页面的 Worker 里跑（shell/js/boot.mjs 起的），窗口、文件、命令都请外壳做（shell/）：这里的 node:fs 这些是 shell/js/node/ 里的。
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,14 +23,15 @@ import { codexOn, hiddenVendors, LANG_CHOICES, loadSettings, setListed, SHOW_SWI
 import { appendJsonl, isAlive, jsonlTail, lastText, readJson, rolloutsOfDay, sessionReader, watchDir } from './core/sources.mjs';
 import { dayStart, HOUR, MIN } from './core/text.mjs';
 import { CHECK_MS, createUpdater } from './core/update.mjs';
+import { app, ipc, IslandWindow, netFetch, registerHotkey, screen, setTheme, setTray, shell } from './shell/js/app.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ICON = path.join(HERE, 'assets', 'icon.ico'); // 托盘、窗口、开机快捷方式都用这一个（16 到 256 多尺寸，源文件 assets/icon.svg）
 // 用安装包装的（scripts/release.mjs 做的）：源码在程序自己的 resources/app 里。从源码跑的不是：它看着源码自己重开，不查更新。
 const INSTALLED = HERE === path.join(process.resourcesPath ?? '', 'app');
 const VERSION = readJson(path.join(HERE, 'package.json')).version;
-// 灵动岛自己的程序（scripts/app-exe.mjs 做的）：开机快捷方式只指它，不指旁边的 electron.exe，不然安全软件、任务管理器里显示的是 "Electron"。
-const APP_EXE = INSTALLED ? process.execPath : path.join(HERE, 'node_modules', 'electron', 'dist', 'Agent Island.exe');
+// 灵动岛自己的程序。从源码跑的编在 build/ 里（scripts/app-exe.mjs）。
+const APP_EXE = INSTALLED ? process.execPath : path.join(HERE, 'build', 'Agent Island.exe');
 const CLAUDE_SETTINGS = path.join(os.homedir(), '.claude', 'settings.json');
 const CODEX_HOME = path.join(os.homedir(), '.codex');
 const DATA_DIR = process.env.SHAWN_ISLAND_DIR || path.join(os.homedir(), '.agent-shawn', 'island');
@@ -39,28 +40,20 @@ const [DISPATCH_LOG, TURN_LOG, SETTINGS_FILE, QUOTA_FILE, UPDATE_FILE, LOG_FILE]
 const HOTKEY = 'Ctrl+Alt+Q';
 
 for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, (e) => log(`${ev}: ${e?.stack ?? e}`));
-// 安装包换文件、卸载之前用 --quit 再开一次灵动岛，叫开着的那个退出。
-const QUIT = process.argv.includes('--quit');
-if (!app.requestSingleInstanceLock() || QUIT) {
-  if (!QUIT) log('已经有一个灵动岛在跑，这个退出');
-  app.exit(0);
-}
-app.on('second-instance', (_e, argv) => argv.includes('--quit') && exitWhenSettled());
-// 提示音由页面里的 WebAudio 发，窗口从不拿焦点，没有"用户点过"这回事。
-app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// 安装包换文件、卸载之前用 --quit 再开一次灵动岛，外壳叫开着的这个退出。
+app.on('quit-asked', () => exitWhenSettled());
 
 const state = createState();
 let settings = loadSettings(readJson(SETTINGS_FILE));
 state.quota = loadQuotas(readJson(QUOTA_FILE));
 let win = null;
-let tray = null;
 let hotkeyOk = false; // 快捷键注册上了没有（被别的程序占了就是 false）
 
-const lang = () => resolveLang(settings.lang, app.isReady() ? app.getPreferredSystemLanguages() : []);
+const lang = () => resolveLang(settings.lang, app.languages());
 const t = (key, params) => makeT(lang())(key, params);
-const send = (channel, ...args) => win && !win.isDestroyed() && win.webContents.send(channel, ...args);
+const send = (channel, ...args) => win?.send(channel, ...args);
 
-app.whenReady().then(async () => {
+async function open() {
   try {
     await startHookServer({ port: HOOK_PORT, onEvent, codexReplyDir: replyDir() });
   } catch (e) {
@@ -71,14 +64,13 @@ app.whenReady().then(async () => {
   codex.restart(now);
   for (const turn of jsonlTail(TURN_LOG)()) if (turn.end >= dayStart(now)) state.turns.push(turn);
   tick();
-  nativeTheme.themeSource = settings.theme; // 外观，开窗口前定好，免得闪一下另一套颜色
+  setTheme(settings.theme); // 外观，窗口显示前定好，免得闪一下另一套颜色
   createWindow();
-  tray = new Tray(ICON);
   refreshTray();
   refreshStartupLink();
-  registerHotkey();
-  setInterval(watchCursor, 50);
-  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => applyLayout());
+  takeHotkey();
+  screen.on('cursor', watchCursor);
+  screen.on('change', () => applyLayout()); // 插拔、换分辨率、改缩放、挪任务栏
   setInterval(tick, 1000);
   setInterval(() => codexOn(settings) && codex.read(Date.now()) && push(), 250); // Codex 的写法系统常常不报
   if (INSTALLED) startUpdates();
@@ -88,9 +80,7 @@ app.whenReady().then(async () => {
   setInterval(() => refreshQuota('codex', true), MIN);
   syncCodexHook();
   syncClaudeHooks();
-});
-app.on('window-all-closed', () => {});
-app.on('will-quit', () => globalShortcut.unregisterAll());
+}
 
 // ---------- 状态 ----------
 // 会话记录、派活记录、Codex 的运行记录一有动静就读（soon），几十毫秒就到界面上；系统漏报的，每秒那一遍补上（Codex 的每 0.25 秒看一眼）。
@@ -174,7 +164,7 @@ function onEvent(ev, at, source, hold) {
 }
 
 /**
- * 给 Codex 的决定写进这个目录，钩子只认那里的（core/codexHookClient.mjs）；上次没取走的清掉。只清自己起名的文件，
+ * 给 Codex 的决定写进这个目录，钩子只认那里的（shell/CodexHook.cs）；上次没取走的清掉。只清自己起名的文件，
  * 不是普通目录（比如指向别处的链接）就不用它。用不了也照常打开，只是 Codex 的批准请求只提醒、不能在岛上答。
  */
 function replyDir() {
@@ -190,22 +180,22 @@ function replyDir() {
   }
 }
 
-ipcMain.handle('answer', (_e, id, choice) => {
+ipc.on('answer', (id, choice) => {
   const ok = holds.answer(id, choice, t);
   push();
   return ok;
 });
 // 答题卡右上角"进入 Claude / Codex"：Claude 的卡片本来就显示着，只跳过去（扣着的留着，回岛上也还能答）；Codex 先交回给它弹批准框再跳。
-ipcMain.on('answer-elsewhere', (_e, id, key) => {
+ipc.on('answer-elsewhere', (id, key) => {
   holds.handBack(id);
   jumpTo(key);
 });
-ipcMain.on('dismiss', (_e, key, what) => {
+ipc.on('dismiss', (key, what) => {
   if (!['done', 'stop'].includes(what)) return;
   dismiss(state, String(key), what, Date.now());
   push();
 });
-ipcMain.on('jump', (_e, key) => jumpTo(key));
+ipc.on('jump', (key) => jumpTo(key));
 
 /** 真跳过去了才算看过，跳不过去提醒留着。 */
 async function jumpTo(key) {
@@ -266,50 +256,22 @@ function codexQuota() {
 
 let layout = null; // 现在窗口怎么摆：float / dock / peek，见 core/layout.mjs
 let peeking = false; // 贴边时滑出来了
-let drag = null; // 正在拖：{ offX, offY, h, timer }
+let drag = null; // 正在拖：{ offX, offY, h }
 let passing = true; // 窗口现在让点击穿透
 let keyboard = false; // 按了快捷键、窗口正接着键盘
 let lastCursor = ''; // watchCursor 上次发给界面的
 
 function createWindow() {
   sent = '';
-  win = new BrowserWindow({
-    ...currentLayout().bounds,
-    icon: ICON,
-    frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    focusable: false, // 平时不接键盘：你在别的软件里打字不会被打断
-    hasShadow: false,
-    alwaysOnTop: true,
-    show: false,
-    webPreferences: { preload: path.join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
-  });
-  win.setAlwaysOnTop(true, 'screen-saver');
-  passThrough(true);
-  win.loadFile(path.join(HERE, 'ui', 'index.html'));
-  win.once('ready-to-show', () => win.showInactive());
+  win = new IslandWindow(currentLayout().bounds);
+  win.once('ready', win.show);
   win.on('minimize', keepShown); // "显示桌面"（Win+D）之类会把它最小化，岛要一直在
-  // 接着键盘时点了别的程序：键盘已经在那边了，这里只把窗口改回不接键盘。
+  // 接着键盘时点了别的程序：键盘已经在那边了，这里只记下。
   win.on('blur', () => {
-    if (!keyboard) return;
-    setKeyboard(false);
+    keyboard = false;
     send('keyboard-off');
   });
-  win.webContents.on('render-process-gone', () => {
-    // 拖到一半页面没了：旧页面发不出松手，这里收掉拖动，不然新窗口会一直跟着鼠标。
-    endDrag();
-    peeking = false;
-    keyboard = false;
-    win.destroy();
-    createWindow();
-  });
+  win.load();
 }
 
 /**
@@ -317,23 +279,21 @@ function createWindow() {
  * 截图工具的遮罩之类后打开的窗口就会被它盖住。
  */
 function keepShown() {
-  if (!win || win.isDestroyed() || (!win.isMinimized() && win.isVisible())) return;
-  if (win.isMinimized()) win.restore();
-  if (!win.isVisible()) win.showInactive();
-  win.setAlwaysOnTop(true, 'screen-saver');
+  if (!win || (!win.minimized() && win.visible())) return;
+  win.show();
+  win.onTop();
 }
 
-const currentDisplay = () => pickDisplay(screen.getAllDisplays(), settings.position.display, screen.getPrimaryDisplay());
+const currentDisplay = () => pickDisplay(screen.displays(), settings.position.display, screen.primary());
 const currentLayout = () => layoutFor(settings.position, currentDisplay(), peeking);
 
 /** 按记下的位置摆窗口，告诉界面现在是哪种摆法。空白处一律让点击穿透，鼠标到了胶囊或贴边那条上才接（界面发 interactive）。 */
 function applyLayout(next = currentLayout()) {
   layout = next;
-  if (!win || win.isDestroyed()) return;
+  if (!win) return;
   const { bounds, ...rest } = layout;
-  // 贴边缩进和滑出来是同一个窗口，只换界面：窗口没变就不动它。
-  const now = win.getBounds();
-  if (Object.keys(bounds).some((k) => bounds[k] !== now[k])) win.setBounds(bounds);
+  // 贴边缩进和滑出来是同一个窗口，只换界面：窗口没变，摆一遍也看不出来。
+  win.place(bounds);
   if (!drag) passThrough(true);
   // origin：窗口在屏幕上的位置。换了位置（拖到边上松手、关掉贴边），界面据此让胶囊从原来的地方动过去，不跳。
   send('layout', { ...rest, origin: { x: bounds.x, y: bounds.y } });
@@ -353,22 +313,23 @@ function setPeek(on) {
   applyLayout();
 }
 
-/** 让点击穿透到后面的窗口（鼠标移动照样转给页面，forward），或者接住点击。 */
+/** 让点击穿透到后面的窗口，或者接住点击。 */
 function passThrough(on) {
+  if (passing === on) return;
   passing = on;
-  if (on) win.setIgnoreMouseEvents(true, { forward: true });
-  else win.setIgnoreMouseEvents(false);
+  win.through(on);
+  watchCursor();
 }
 
 /**
- * 鼠标在不在岛上，主进程自己看着：每 50 毫秒读一次鼠标位置，在窗口范围里动了（或者穿透状态变了）就发给界面，
- * 界面判断是不是在胶囊（贴边时是挨边那一条）上，该接点击就接、不该接就放（ui/island.js 的 checkCursor）。
- * 光靠 forward 不够：它用全局鼠标钩子把移动转给页面，前台是管理员权限的程序（不少游戏带反作弊就是）时
- * Windows 不给这个钩子发消息，页面收不到移动，胶囊看得见却点不着，点击全落到后面的游戏里。
+ * 鼠标在不在岛上，由外壳看着（shell/Shell.cs 的 WatchCursor）：窗口平时让点击穿透，页面自己收不到移动。在窗口范围里动了
+ * （或者穿透状态变了）就发给界面，界面判断是不是在胶囊（贴边时是挨边那一条）上，该接点击就接、不该接就放（ui/island.js 的 checkCursor）。
+ * 直接问系统鼠标在哪，不靠全局鼠标钩子：前台是管理员权限的程序（不少游戏带反作弊就是）时，Windows 不给钩子发消息。
  */
 function watchCursor() {
-  if (!layout || drag) return;
-  const p = screen.getCursorScreenPoint();
+  if (drag) return follow();
+  if (!layout) return;
+  const p = screen.cursor();
   const b = layout.bounds;
   const [x, y] = [p.x - b.x, p.y - b.y];
   const inside = x >= 0 && y >= 0 && x < b.width && y < b.height;
@@ -378,95 +339,66 @@ function watchCursor() {
   send('cursor', inside ? x : -1, inside ? y : -1, passing);
 }
 
-ipcMain.on('ready', () => {
+ipc.on('ready', () => {
   sent = '';
   applyLayout();
   push();
   sendSettings();
 });
-ipcMain.on('interactive', (_e, on) => win && !win.isDestroyed() && !drag && passThrough(!on));
-ipcMain.on('peek', (_e, on) => setPeek(Boolean(on)));
+ipc.on('interactive', (on) => win && !drag && passThrough(!on));
+ipc.on('peek', (on) => setPeek(Boolean(on)));
 
 // 拖动：界面在鼠标按住胶囊、挪了 10 像素以上时发 drag-start（胶囊中心在窗口里的位置和胶囊高度），
-// 之后主进程每帧读鼠标位置挪窗口，松手时按 core/layout.mjs 决定停在哪、要不要贴边。
+// 之后鼠标每动一下就挪窗口，松手时按 core/layout.mjs 决定停在哪、要不要贴边。
 const underCursor = () => {
-  const p = screen.getCursorScreenPoint();
-  return { p, display: screen.getDisplayNearestPoint(p) };
+  const p = screen.cursor();
+  return { p, display: screen.nearest(p) };
 };
-ipcMain.on('drag-start', (_e, px, py, h) => {
-  if (!win || win.isDestroyed() || drag || ![px, py, h].every(Number.isFinite)) return;
-  const b = win.getBounds();
+ipc.on('drag-start', (px, py, h) => {
+  if (!win || drag || ![px, py, h].every(Number.isFinite)) return;
+  const b = win.bounds();
   const { p } = underCursor();
   drag = { offX: p.x - (b.x + px), offY: p.y - (b.y + py), h };
   peeking = false;
   passThrough(false);
-  drag.timer = setInterval(() => {
-    const { p, display } = underCursor();
-    applyLayout(floatLayout(floatPosition(p.x - drag.offX, p.y - drag.offY, drag.h, display), display));
-  }, 16);
+  win.dragging(true);
 });
-function endDrag() {
-  const ended = drag;
-  clearInterval(ended?.timer);
-  drag = null;
-  return ended;
-}
-ipcMain.on('drag-end', () => {
-  const ended = endDrag();
-  if (!ended) return;
+function follow() {
   const { p, display } = underCursor();
-  moveTo(dropPosition(p, p.x - ended.offX, p.y - ended.offY, ended.h, display, screen.getAllDisplays(), { dock: settings.dock }));
+  applyLayout(floatLayout(floatPosition(p.x - drag.offX, p.y - drag.offY, drag.h, display), display));
+}
+ipc.on('drag-end', () => {
+  const ended = drag;
+  if (!ended) return;
+  drag = null;
+  win.dragging(false);
+  const { p, display } = underCursor();
+  moveTo(dropPosition(p, p.x - ended.offX, p.y - ended.offY, ended.h, display, screen.displays(), { dock: settings.dock }));
 });
 
 // ---------- 快捷键：按一下打开灵动岛（有题就是答题卡），用键盘答 ----------
 // 窗口平时不接键盘，只在按了快捷键以后接：答完、按 Esc、再按一次快捷键或者点了别的程序就交回去。
 
-function registerHotkey() {
+function takeHotkey() {
   if (hotkeyOk) return;
-  try {
-    hotkeyOk = globalShortcut.register(HOTKEY, () => send('hotkey'));
-  } catch (e) {
-    log(`快捷键 ${HOTKEY} 注册出错：${e.message}`);
-  }
+  hotkeyOk = registerHotkey(HOTKEY, () => send('hotkey'));
   if (!hotkeyOk) log(`快捷键 ${HOTKEY} 注册不上：被别的程序占用了`);
 }
 
-ipcMain.on('keyboard', (_e, on) => setKeyboard(Boolean(on)));
+ipc.on('keyboard', (on) => setKeyboard(Boolean(on)));
 
-/**
- * 接键盘 / 交回键盘。按快捷键时这个程序有权把自己的窗口提到前台（Windows 给收到快捷键的程序这个权利）。
- * 交回：Electron 的 setFocusable(false) 在窗口显示着时会放开焦点，把前台交给层叠顺序里紧挨在它下面的那个窗口（藏窗口不行：
- * Electron 藏窗口时特意不激活别的窗口，前台还留在这里，实测）。岛平时置顶，下面挨着的是别的置顶窗口（任务栏、别的悬浮窗），
- * 所以先退出置顶：窗口落到普通窗口的最上面，紧挨着的就是刚才在用的那个程序；放开焦点后再置顶回去。
- * 点了别的程序（blur）以后前台已经不在这里，再放开焦点会去抢前台：这时藏着改好、不抢前台地显示回来。
- * setFocusable 还会顺带改"显示在任务栏"，改回不显示。
- */
+/** 接键盘 / 交回键盘（怎么交回见 shell/Shell.cs 的 Keyboard）。 */
 function setKeyboard(on) {
-  if (!win || win.isDestroyed() || on === keyboard) return;
+  if (!win || on === keyboard) return;
   keyboard = on;
-  const focusable = () => {
-    win.setFocusable(on);
-    win.setSkipTaskbar(true);
-  };
-  if (on) {
-    focusable();
-    win.focus();
-  } else if (win.isFocused()) {
-    win.setAlwaysOnTop(false);
-    focusable();
-    win.setAlwaysOnTop(true, 'screen-saver');
-  } else {
-    win.hide();
-    focusable();
-    win.showInactive();
-  }
+  win.keyboard(on);
 }
 
 // ---------- 设置 ----------
 // 设置页和托盘菜单改的是同一份东西，都走这里：存好、托盘勾选跟上、界面马上换。
 // 开机自动打开、连接 Claude Code 不存进 settings.json，每次都读真实状态（快捷方式在不在、钩子装没装）。
 
-const startupLink = () => path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Agent Island.lnk');
+const startupLink = () => path.join(app.appData(), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Agent Island.lnk');
 
 function save(change) {
   settings = { ...settings, ...change };
@@ -526,8 +458,8 @@ const agents = createAgents({
 /** npm 上这个包的最新版本：只发包名，不带别的。 */
 async function npmLatest(pkg) {
   try {
-    const res = await fetch(`https://registry.npmjs.org/${pkg}/latest`, { signal: AbortSignal.timeout(10_000) });
-    const version = res.ok ? (await res.json())?.version : null;
+    const res = await netFetch(`https://registry.npmjs.org/${pkg}/latest`, { signal: AbortSignal.timeout(10_000) });
+    const version = res.ok ? JSON.parse(await res.text())?.version : null;
     return typeof version === 'string' ? version : null;
   } catch (e) {
     log(`问不到 ${pkg} 的最新版本：${e.message}`);
@@ -581,7 +513,7 @@ const SWITCH = {
   },
   autostart(on) {
     try {
-      if (on) shell.writeShortcutLink(startupLink(), 'create', { target: APP_EXE, args: INSTALLED ? '' : `"${HERE}"`, cwd: HERE, description: 'Agent Island', icon: ICON, iconIndex: 0 });
+      if (on) shell.writeLink(startupLink(), { target: APP_EXE, args: '', cwd: HERE, description: 'Agent Island', icon: ICON });
       else fs.rmSync(startupLink(), { force: true });
     } catch (e) {
       log(`改不了开机自动打开：${e.message}`);
@@ -603,7 +535,7 @@ function setSetting(key, on) {
 }
 
 function openSettings() {
-  registerHotkey(); // 上次被别的软件占着：打开设置时再试一次（那个软件关了就注册上了）
+  takeHotkey(); // 上次被别的软件占着：打开设置时再试一次（那个软件关了就注册上了）
   sendSettings();
   if (Date.now() - agents.checkedAt() > 5 * MIN) agents.checkAll();
 }
@@ -623,12 +555,12 @@ const AGENT_ACTS = {
     return agents.refresh(vendor);
   },
 };
-ipcMain.on('agent', (_e, what, vendor, shown) => {
+ipc.on('agent', (what, vendor, shown) => {
   if (Object.hasOwn(AGENT_ACTS, what) && (vendor ? PROVIDERS.some((p) => p.vendor === vendor) : what === 'check')) AGENT_ACTS[what](vendor, String(shown ?? ''));
 });
-ipcMain.on('settings-open', openSettings);
-ipcMain.on('setting', (_e, key, on) => setSetting(key, Boolean(on)));
-ipcMain.on('set-lang', (_e, value) => {
+ipc.on('settings-open', openSettings);
+ipc.on('setting', (key, on) => setSetting(key, Boolean(on)));
+ipc.on('set-lang', (value) => {
   if (!LANG_CHOICES.includes(value)) return;
   log(`语言改成 ${value}（原来是 ${settings.lang}）`); // 改语言是少见的操作，记一笔：出了"怎么变成英文了"能查到
   save({ lang: value });
@@ -636,35 +568,33 @@ ipcMain.on('set-lang', (_e, value) => {
   sendSettings();
   push();
 });
-// 外观交给 nativeTheme：页面里的 prefers-color-scheme 跟着变，CSS 换一套颜色（ui/island.css 开头）。
-ipcMain.on('set-theme', (_e, value) => {
+// 外观交给内核：页面里的 prefers-color-scheme 跟着变，CSS 换一套颜色（ui/island.css 开头）。
+ipc.on('set-theme', (value) => {
   if (!THEME_CHOICES.includes(value)) return;
   save({ theme: value });
-  nativeTheme.themeSource = value;
+  setTheme(value);
   sendSettings();
 });
 const resetPosition = () => moveTo({ ...DEFAULT_POSITION });
-ipcMain.on('reset-position', resetPosition);
-ipcMain.on('check-update', () => updater?.ask());
-ipcMain.on('quit', () => exitWhenSettled());
+ipc.on('reset-position', resetPosition);
+ipc.on('check-update', () => updater?.ask());
+ipc.on('quit', () => exitWhenSettled());
 
 function refreshTray() {
-  tray?.setToolTip(t('app_name'));
-  tray?.setContextMenu(
-    Menu.buildFromTemplate([
-      {
-        label: t('tray_settings'),
-        click() {
-          setPeek(true); // 缩在边上就先滑出来
-          send('open-settings');
-        },
+  if (!win) return;
+  setTray(ICON, t('app_name'), [
+    {
+      label: t('tray_settings'),
+      click() {
+        setPeek(true); // 缩在边上就先滑出来
+        send('open-settings');
       },
-      { type: 'separator' },
-      { label: t('sound'), type: 'checkbox', checked: !settings.muted, click: (item) => setSetting('sound', item.checked) },
-      { label: t('reset_pos'), click: resetPosition },
-      { label: t('quit'), click: () => exitWhenSettled() },
-    ]),
-  );
+    },
+    { type: 'separator' },
+    { label: t('sound'), checked: !settings.muted, click: () => setSetting('sound', settings.muted) },
+    { label: t('reset_pos'), click: resetPosition },
+    { label: t('quit'), click: () => exitWhenSettled() },
+  ]);
 }
 
 // ---------- 更新（core/update.mjs）----------
@@ -675,7 +605,7 @@ const updater = INSTALLED && PUBLIC_KEY ? createUpdater({
   publicKey: PUBLIC_KEY,
   base: RELEASES,
   dir: path.join(DATA_DIR, 'update'),
-  get: (url, signal) => net.fetch(url, { signal, cache: 'no-store' }), // 跟着系统代理走，Node 自己的 fetch 不跟
+  get: (url, signal) => netFetch(url, { signal }),
   calm,
   tried: readJson(UPDATE_FILE),
   setTried: (x) => (x ? writeJson(UPDATE_FILE, x) : fs.rmSync(UPDATE_FILE, { force: true })),
@@ -712,7 +642,7 @@ const hookQueue = (script, whose) =>
   latestOnly(
     (on) =>
       new Promise((resolve, reject) => {
-        execFile(process.execPath, [path.join(HERE, 'core', script), on ? 'install' : 'uninstall'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 30_000 }, (err, _out, errOut) => {
+        execFile(process.execPath, [path.join(HERE, 'core', script), on ? 'install' : 'uninstall'], { timeout: 30_000 }, (err, _out, errOut) => {
           if (!err) return resolve();
           log(`改不了 ${whose} 的钩子：${errOut || err.message}`);
           reject(err);
@@ -764,27 +694,23 @@ function syncCodexHook() {
  * 中途退了，名单和钩子就对不上（移出了还留着钩子，或加回了却没装），重开也不会补。
  */
 function exitWhenSettled(relaunch = false) {
-  if (win && !win.isDestroyed()) win.hide();
+  win?.hide();
   if (claudeHooks.busy || codexHook.busy) return void setTimeout(exitWhenSettled, 100, relaunch);
-  if (relaunch) {
-    // 先放开"只能开一个"的锁再重开：不然新的那个起来时锁还在，它会直接退出，旧的也退了，就一个都没了。
-    app.releaseSingleInstanceLock();
-    app.relaunch();
-  }
+  if (relaunch) app.restart();
   app.exit(0);
 }
 
 /**
- * 以前建的开机快捷方式打开的是 electron.exe（安全软件、任务管理器里显示 "Electron"），更早的还没有图标：启动时换成 Agent Island.exe 和灵动岛的图标。
- * 用 electron.exe 跑着的不改（拉了新代码还没重跑 npm run setup 时，Agent Island.exe 可能还没有）。只改指向这一份灵动岛的：从别的目录开的测试版不能把日常用的快捷方式指到自己（之后会被删掉）身上。
+ * 以前建的开机快捷方式指着旧的程序（换过程序的位置）、没有图标：启动时换成现在这个。
+ * 只改指向这一份灵动岛的：从别的目录开的测试版不能把日常用的快捷方式指到自己（之后会被删掉）身上。
  */
 function refreshStartupLink() {
   const same = (a, b) => path.resolve(a || '') === path.resolve(b);
   try {
-    if (!same(process.execPath, APP_EXE) || !fs.existsSync(startupLink())) return;
-    const link = shell.readShortcutLink(startupLink());
+    if (!fs.existsSync(startupLink())) return;
+    const link = shell.readLink(startupLink());
     if (!same(link.cwd, HERE) || (same(link.target, APP_EXE) && same(link.icon, ICON))) return;
-    if (!shell.writeShortcutLink(startupLink(), 'update', { target: APP_EXE, icon: ICON, iconIndex: 0 })) log('改不了开机快捷方式：写入没成功');
+    shell.writeLink(startupLink(), { target: APP_EXE, args: '', icon: ICON });
   } catch (e) {
     log(`改不了开机快捷方式：${e.message}`);
   }
@@ -792,7 +718,7 @@ function refreshStartupLink() {
 
 /** 改了灵动岛自己的代码（比如合并了新版本）就自己重开，不用你手动重启。 */
 function watchOwnSource() {
-  const SOURCE = /\.(mjs|cjs|js|html|css|ico)$/;
+  const SOURCE = /\.(mjs|js|html|css|ico)$/;
   let timer = null;
   const again = () => {
     clearTimeout(timer);
@@ -800,15 +726,15 @@ function watchOwnSource() {
   };
   // 重开的那一刻代码可能还在变（git 切分支再拉代码要好几秒），开始看之前改的就漏了，会停在半新不旧的代码上（踩过）：
   // 开始看之后扫一遍，有比这个进程还新的源码就再重开一次。
-  const born = process.getCreationTime?.() ?? Date.now();
+  const born = process.getCreationTime();
   const newer = (dir) =>
     fs.readdirSync(dir, { withFileTypes: true }).some((e) => {
       const p = path.join(dir, e.name);
-      if (['node_modules', 'dist'].includes(e.name) || e.name.startsWith('.')) return false;
+      if (['node_modules', 'dist', 'build'].includes(e.name) || e.name.startsWith('.')) return false;
       return e.isDirectory() ? newer(p) : SOURCE.test(e.name) && fs.statSync(p).mtimeMs > born;
     });
   try {
-    fs.watch(HERE, { recursive: true }, (_ev, file) => file && !/^(node_modules|dist)\b/.test(file) && SOURCE.test(file) && again()); // dist：发版时做的安装包
+    fs.watch(HERE, { recursive: true }, (_ev, file) => file && !/^(node_modules|dist|build)\b/.test(file) && SOURCE.test(file) && again()); // dist：发版时做的安装包；build：编出来的程序
     if (!newer(HERE)) return;
     log('启动时源码又变了，再重开一次');
     again();
@@ -836,3 +762,5 @@ function log(line) {
     fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${line}\n`);
   } catch {} // 日志写不进去就算了
 }
+
+open();

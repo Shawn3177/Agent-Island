@@ -1,11 +1,12 @@
-// 在岛上直接答：什么能答、回复怎么拼（core/answer.mjs）、扣着的请求（core/holds.mjs）、收钩子的服务（core/server.mjs）、Codex 的钩子客户端。
+// 在岛上直接答：什么能答、回复怎么拼（core/answer.mjs）、扣着的请求（core/holds.mjs）、收钩子的服务（core/server.mjs）。Codex 那头的钩子程序在 shell.test.mjs。
 // 扣着的请求"最多回一次、不会一直扣着、只回给看到的那一条"在 test/proofs.test.mjs 里把所有状态走了一遍。
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { test } from 'node:test';
 import { answerOutput, approveDetail, askForm, canAnswer, DETAIL_MAX, PLAN_MAX } from '../core/answer.mjs';
-import { NONCE_HEADER, relay, takeReply, validNonce, writeReply } from '../core/codexHookClient.mjs';
+import { NONCE_HEADER, validNonce, writeReply } from '../core/codexReply.mjs';
 import { applyCodexPermission, newThread } from '../core/codex.mjs';
 import { CODEX_HOLD_MS, createHolds } from '../core/holds.mjs';
 import { makeT } from '../core/i18n.mjs';
@@ -159,30 +160,6 @@ test('收钩子的服务：批准请求可以先扣着，答了再回，只能�
   });
 });
 
-test('Codex 的钩子只认灵动岛写进回复目录的决定：端口被人占着冒充"允许"、写在别的随机数名下、灵动岛没开，都什么也不交给 Codex', () =>
-  inTemp(async (dir) => {
-    const allow = '{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}';
-    const ask = (url) => relay({ url, dir, body: '{"hook_event_name":"PermissionRequest"}' });
-    for (const [write, want] of [[(nonce) => writeReply(dir, nonce, allow), allow], [() => {}, ''], [() => writeReply(dir, 'b'.repeat(32), allow), '']]) {
-      const fake = http.createServer((req, res) => {
-        req.resume();
-        write(req.headers[NONCE_HEADER]);
-        res.end(allow);
-      });
-      await new Promise((up) => fake.listen(0, '127.0.0.1', up));
-      const url = `http://127.0.0.1:${fake.address().port}/hook/codex`;
-      assert.equal(await ask(url), want);
-      await new Promise((down) => fake.close(down));
-      const from = Date.now();
-      assert.equal(await ask(url), '', '没人听');
-      assert.ok(Date.now() - from < 1500, 'Codex 的批准框不能晚很多才出来');
-    }
-    assert.equal(takeReply(dir, 'b'.repeat(32)), allow);
-    assert.equal(takeReply(dir, 'b'.repeat(32)), '', '取完就没了');
-    for (const bad of ['../x', '', undefined, 'A'.repeat(32), `${'a'.repeat(32)}/x`]) assert.deepEqual([validNonce(bad), writeReply(dir, bad, allow)], [false, false]);
-    assert.deepEqual(readdirSync(dir), []);
-  }));
-
 test('从头走到尾：Codex、Claude 问批准 → 岛上看到 → 在岛上答 → 决定只交给问的那一条', () =>
   inTemp(async (dir) => {
     const s = createState();
@@ -197,14 +174,18 @@ test('从头走到尾：Codex、Claude 问批准 → 岛上看到 → 在岛上�
     };
     await withServer({ codexReplyDir: dir, onEvent }, async (post, port) => {
       const claude = post({ session_id: 'a', hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: ASK });
-      const codex = relay({ url: `http://127.0.0.1:${port}/hook/codex`, dir, body: JSON.stringify({ session_id: CODEX_ID, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm -rf dist' } }) });
+      const nonce = 'a'.repeat(32);
+      const codex = post({ session_id: CODEX_ID, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm -rf dist' } }, { path: '/hook/codex', headers: { [NONCE_HEADER]: nonce } });
       await until(() => s.holds.size === 2);
       const { waits } = buildView(s, Date.now());
       const id = (vendor) => waits.find((w) => w.vendor === vendor).answer.id;
       assert.ok(holds.answer(id('codex'), { allow: false }, t));
       assert.ok(holds.answer(id('claude'), { picks: [[1], [2, 0]] }, t));
-      assert.deepEqual(JSON.parse(await codex).hookSpecificOutput.decision, { behavior: 'deny', message: t('answer_denied') });
+      assert.equal((await codex).text, '', 'http 上什么也不说');
+      const file = path.join(dir, `${nonce}.json`);
+      assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).hookSpecificOutput.decision, { behavior: 'deny', message: t('answer_denied') });
       assert.deepEqual(JSON.parse((await claude).text).hookSpecificOutput.decision.updatedInput.answers, { '错误提示放在哪？': '弹出提示框', '顺手一起改哪些？': '记住登录, 报错文案' });
-      assert.deepEqual([buildView(s, Date.now()).waits, s.holds.size, readdirSync(dir)], [[], 0, []]);
+      assert.deepEqual([buildView(s, Date.now()).waits, s.holds.size, readdirSync(dir)], [[], 0, [`${nonce}.json`]]);
+      for (const bad of ['../x', '', undefined, 'A'.repeat(32), `${nonce}/x`]) assert.deepEqual([validNonce(bad), writeReply(dir, bad, '{}')], [false, false]);
     });
   }));

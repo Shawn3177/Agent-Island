@@ -1,4 +1,4 @@
-// 整个页面（ui/island.js）在假的页面环境里真的跑：鼠标、键盘、主进程推来的东西随便怎么来，该守的都守住。
+// 整个页面（ui/island.js）在假的页面环境里真的跑：鼠标、键盘、主程序推来的东西随便怎么来，该守的都守住。
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { createState } from '../core/model.mjs';
@@ -8,7 +8,7 @@ import { code, forAll, random, T0 } from './helpers.mjs';
 import { chasePhase } from '../ui/motion.js';
 import { clock, fire, openIsland, settle, someSettings, someWorld } from './page.mjs';
 
-const list = (name) => [...new RegExp(`const ${name} = \\[([^\\]]+)\\]`).exec(code('preload.cjs'))[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+const list = (name) => [...new RegExp(`const ${name} = \\[([^\\]]+)\\]`).exec(code('shell/js/page.js'))[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
 const SEND = list('SEND');
 beforeEach(() => clock(T0));
 afterEach(() => mock.timers.reset());
@@ -40,7 +40,7 @@ function steady(m) {
   if (docked) assert.ok(!m.open('panel') && !m.open('menu'), '缩在边上时什么都不开着');
   if (m.keyboard) assert.ok(docked || m.open('panel') || m.open('menu') || ['answer', 'done'].includes(shown[0]), '接着键盘却什么都没开着：会吞掉用户打的字');
   assert.equal(m.el('island').classList.contains('kb'), m.keyboard);
-  for (const [channel] of m.sent) assert.ok(SEND.includes(channel), `preload 不放行 ${channel}`);
+  for (const [channel] of m.sent) assert.ok(SEND.includes(channel), `page.js 不放行 ${channel}`);
   // 一直在动的：看得见的个个在动，看不见的、已经拿走的一个都不动；走到哪只看几点，换了内容、换了元素也不从头开始。
   const seen = [m.el(shown[0] ?? 'chase'), ...(m.open('panel') ? [m.el('panel')] : [])].flatMap((x) => x.querySelectorAll('.spin, .seg'));
   const on = going(m);
@@ -506,7 +506,7 @@ test('贴边：碰一下就走不滑出来，停一会儿才滑；缩回以后�
   assert.ok(!m.open('panel'), '没人停在上面，面板不该开着');
 });
 
-test('穿透：前台是管理员权限的游戏时页面收不到移动，只靠主进程发来的鼠标位置也接得住、放得开', async () => {
+test('穿透：前台是管理员权限的游戏时页面收不到移动，只靠主程序发来的鼠标位置也接得住、放得开', async () => {
   const m = await open();
   const at = (el) => ((m.page.under = el), m.on('cursor', el ? 300 : -1, 20, m.passing));
   at(m.el('pill'));
@@ -524,7 +524,7 @@ test('穿透：前台是管理员权限的游戏时页面收不到移动，只�
   assert.equal(m.passing, false);
 });
 
-test('摆完窗口（主进程一律先放开点击）鼠标还停在上面：马上接回来', async () => {
+test('摆完窗口（主程序一律先放开点击）鼠标还停在上面：马上接回来', async () => {
   const m = await open();
   m.move(m.el('pill'));
   m.layout();
