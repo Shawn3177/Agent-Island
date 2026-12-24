@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'">
+<title>多 Agent 灵动岛</title>
+<link rel="stylesheet" href="island.css">
+</head>
+<body>
+<!-- 岛：胶囊（贴边时自己收成那条进度条，chase 是条上追着跑的色块）里叠着四层内容，面板在胶囊旁边。胶囊标成按钮，读屏、语音访问才能"按"它。 -->
+<div id="island" class="island">
+  <div id="pill" class="pill" role="button">
+    <div id="chase" class="chase"></div>
+    <div id="small" class="layer small"><span id="avs" class="avslot"></span><span id="ptext" class="ptext"></span><span id="ptime" class="ptext time"></span><span id="pnote" class="ptext note"></span></div>
+    <div id="urgent" class="layer urgent"></div>
+    <div id="answer" class="layer answer" tabindex="-1"></div>
+    <div id="done" class="layer done"></div>
+  </div>
+  <div id="panel" class="panel"></div>
+</div>
+<!-- 右键菜单在岛外面，按窗口坐标摆：放在岛里会跟着胶囊晃。 -->
+<div id="menu" class="menu" role="menu"></div>
+<!-- 贴边时接鼠标的那一条，比进度条宽一些，好碰到。 -->
+<div id="dock" class="dock"><span id="dmark" class="dmark"></span></div>
+<script type="module" src="island.js"></script>
+</body>
+</html>

@@ -1,0 +1,476 @@
+html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+body { font: 13px/1.35 Inter, 'Microsoft YaHei UI', 'PingFang SC', sans-serif; color: var(--fg); }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+
+/* 颜色只在这两段里定：下面的样式一律用这些名字（test/island.test.mjs 守着），深浅两套一一对应。
+   外观由设置里的"外观"决定：主进程把 nativeTheme.themeSource 设成 system / dark / light，这里跟着 prefers-color-scheme 换。 */
+:root {
+  --spring: cubic-bezier(.34, 1.56, .64, 1); --dur: 520ms; --settle: cubic-bezier(.32, .72, 0, 1);
+  --bg: #0A0A0C; --fg: #E8EAEE; --fg2: #C9CED6; --fg3: #A3ABB8; --muted: #8B93A1; --faint: #6F7785;
+  --card: #15171C; --card-hover: #1B1E25; --hover2: #262A33; --face: #1C1F26; --line: #20242C;
+  --well: #0A0A0C; --pick-on: #2A2F38; --btn: #2A2F38; --track-off: #2A2F38; --knob: #8B93A1;
+  --badge-bg: #2A2F3A; --badge-fg: #E8EAEE; --sdot-fail: #55575C;
+  --amber: #FFB020; --amber-fg: #FFC861; --amber-bg: #2A2410; --wait-row: #1A1712; --wait-row-hover: #231E14; --tag-bg: #3A2F14;
+  --red: #FF6B6B; --red-fg: #FF9A9A; --red-bg: #2A1B1C; --stop-row: #1E1314;
+  --green: #2FB57A; --green-fg: #7FD8AE; --green-bg: #1B2A22; --done-row: #111915; --green-hover: #15201A; --ok: #6FCF97;
+  --on-green: #06140D; --on-red: #2A0707;
+  --claude: #D97757; --claude-chip: #2A1F1B; --claude-chip-fg: #E8A488;
+  --gemini: #7C93FF; --gemini-chip: #1F2330; --gemini-chip-fg: #B9C6FF;
+  --codex: #EDEDED; --codex-chip: #24252A;
+  --grok: #8E95A3; --grok-chip: #22252C; --fail-chip: #1C1D21;
+  --qoder: #2ADB5C; --codebuddy: #6C4DFF; --kimi: #1783FF; --qwen: #615CED; --minimax: #E2167E;
+  --dock-track: rgba(58, 63, 72, .9); --dock-stub: #5B616C; --dock-shadow: 0 0 10px rgba(0, 0, 0, .25);
+  --idle-filter: saturate(.35) brightness(.6);
+  /* 阴影：四周一圈很淡的大柔光，加下方一点落影，再加内侧极淡的亮边让深色背景上也看得出轮廓（画布上选的"四"，1.5 倍）。
+     胶囊的几种状态只换中间那一层彩色边，层数和顺序不变，切换时阴影是平滑过渡的。 */
+  --pill-edge: inset 0 0 0 1px rgba(255, 255, 255, .06);
+  --pill-drop: 0 0 22px rgba(0, 0, 0, .21), 0 8px 16px -8px rgba(0, 0, 0, .42); /* 散得更开的话，core/layout.mjs 的 SHADOW_ROOM 跟着加 */
+  --panel-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06), 0 0 44px rgba(0, 0, 0, .21), 0 22px 40px -20px rgba(0, 0, 0, .48);
+}
+/* 浅色（画布上选的"甲 · 纯白"）：白底、浅灰卡片、阴影轻；状态色在白底上调深一档，保证字看得清。 */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #FFFFFF; --fg: #15171C; --fg2: #3D434D; --fg3: #5B6270; --muted: #646B77; --faint: #737A86; /* 灰字在浅灰卡片上也要读得清：--muted 至少 4.3:1 */
+    --card: #F3F4F6; --card-hover: #EAECEF; --hover2: #E1E4E8; --face: #ECEEF2; --line: #E5E7EB;
+    --well: #E6E8EC; --pick-on: #FFFFFF; --btn: #E3E6EA; --track-off: #D3D7DD; --knob: #FFFFFF;
+    --badge-bg: #15171C; --badge-fg: #FFFFFF; --sdot-fail: #C3C7CE;
+    --amber: #F0A20C; --amber-fg: #9A6200; --amber-bg: #FFF1D6; --wait-row: #FFF8EA; --wait-row-hover: #FFF1D6; --tag-bg: #FFE6AD;
+    --red: #E5484D; --red-fg: #C4373A; --red-bg: #FDE7E7; --stop-row: #FEF2F2;
+    --green: #22A06B; --green-fg: #17794D; --green-bg: #E1F4EA; --done-row: #F0F9F4; --green-hover: #E1F4EA; --ok: #17794D;
+    --on-green: #FFFFFF; --on-red: #FFFFFF;
+    --claude: #D97757; --claude-chip: #FBEAE3; --claude-chip-fg: #B04F2C;
+    --gemini: #4F6BED; --gemini-chip: #E8ECFF; --gemini-chip-fg: #3550D1;
+    --codex: #2B2D31; --codex-chip: #ECEDEF;
+    --grok: #8E95A3; --grok-chip: #ECEEF1; --fail-chip: #F1F2F4;
+    --qoder: #1FA846; --codebuddy: #6C4DFF; --kimi: #1783FF; --qwen: #4F4AD8; --minimax: #D8146F;
+    --dock-track: rgba(196, 201, 209, .95); --dock-stub: #A7ADB7; --dock-shadow: 0 0 8px rgba(15, 20, 30, .12);
+    --idle-filter: saturate(.35) opacity(.6);
+    --pill-edge: inset 0 0 0 1px rgba(0, 0, 0, .07);
+    --pill-drop: 0 0 22px rgba(15, 20, 30, .12), 0 8px 16px -8px rgba(15, 20, 30, .22);
+    --panel-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 0 44px rgba(15, 20, 30, .14), 0 22px 40px -20px rgba(15, 20, 30, .26);
+  }
+  /* 白色的单色 logo（Codex、Grok）在浅底上反成黑色，和它们官方的浅色版一样 */
+  img.mono { filter: invert(1); }
+}
+/* 各家的颜色：带厂商名的元素上 --v 就是它的颜色（转圈、色块、小环、色点、额度环都用它），小标签另有底色和字色 */
+.claude { --v: var(--claude); --chip: var(--claude-chip); --chip-fg: var(--claude-chip-fg); }
+.gemini { --v: var(--gemini); --chip: var(--gemini-chip); --chip-fg: var(--gemini-chip-fg); }
+.codex { --v: var(--codex); --chip: var(--codex-chip); --chip-fg: var(--codex); }
+.grok { --v: var(--grok); --chip: var(--grok-chip); --chip-fg: var(--fg2); }
+.qoder { --v: var(--qoder); }
+.codebuddy { --v: var(--codebuddy); }
+.kimi { --v: var(--kimi); }
+.qwen { --v: var(--qwen); }
+.minimax { --v: var(--minimax); }
+/* 胶囊的位置（left 是中心；top，下半屏时是 bottom）由 ui/island.js 按窗口摆法设 */
+.island { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); }
+/* 下半屏：面板往上开 */
+body[data-dir="up"] .panel { transform-origin: 50% 100%; }
+
+.pill.dragging { cursor: grabbing; transform: scale(1.03); }
+
+/* ---------- 贴边：胶囊自己收成贴着屏幕边的那条进度条，滑出来时再从那条长回灵动岛 ----------
+   和滑出来是同一个窗口，只换样子：位置、大小、圆角、底色、阴影一起过渡。
+   长出来用弹性（和胶囊别的大小变化一样）；收回去时内容先开始淡，60 毫秒后胶囊再用不回弹的曲线收（细条一回弹就冲出屏幕边）。 */
+body[data-mode="peek"] .island { transition: left var(--dur) var(--spring), top var(--dur) var(--spring), bottom var(--dur) var(--spring); }
+body[data-mode="dock"] .island { transition: left .38s var(--settle) .06s, top .38s var(--settle) .06s, bottom .38s var(--settle) .06s; }
+/* 窗口挪了地方（拖到边上松手、关掉贴边）：胶囊从屏幕上原来的位置动过去；jump 是先不带过渡摆回原位那一下 */
+.island.morph { transition: left var(--dur) var(--spring), top var(--dur) var(--spring), bottom var(--dur) var(--spring); }
+.island.jump, .island.jump .pill { transition: none !important; }
+body[data-mode="dock"] .island { pointer-events: none; }
+body[data-mode="dock"] .pill { cursor: default; background-color: var(--dock-track); box-shadow: inset 0 0 0 1px transparent, 0 0 0 0 transparent, var(--dock-shadow), 0 0 0 0 transparent;
+  transition: width .38s var(--settle) .06s, height .38s var(--settle) .06s, border-radius .38s var(--settle) .06s, background-color .2s ease .16s, box-shadow .26s ease .1s, opacity .3s ease; }
+body[data-mode="dock"] .pill[data-state="stub"] { background-color: var(--dock-stub); }
+
+/* 贴边时接鼠标的那一条（位置由 ui/island.js 设）：窗口别处都让点击穿透 */
+.dock { display: none; position: fixed; cursor: pointer; }
+body[data-mode="dock"] .dock { display: block; }
+/* 有事等你、停住了：条的一头隔开一点多出一小截，和条一样粗、一样灰（位置和大小由 ui/island.js 的 placeDock 设） */
+.dmark { display: none; position: absolute; background: var(--dock-stub); box-shadow: var(--dock-shadow); pointer-events: none; }
+.dock.alert .dmark { display: block; }
+
+/* 条上追着跑的色块：固定是进度条那么大，贴在胶囊挨着屏幕边的那一侧；缩着时露出来，滑出来时藏起来 */
+.chase { position: absolute; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+body[data-mode="dock"] .chase { opacity: 1; transition: opacity .16s ease .24s; }
+body[data-edge="top"] .chase { left: 50%; top: 0; width: 72px; height: 5px; margin-left: -36px; }
+body[data-edge="left"] .chase { left: 0; top: 50%; width: 5px; height: 72px; margin-top: -36px; }
+body[data-edge="right"] .chase { right: 0; top: 50%; width: 5px; height: 72px; margin-top: -36px; }
+/* 色块和头像转圈之间飞的小环（路线在 ui/motion.js）：内侧 2.5 像素的描边，贴在细条上是实心的，张到 28.5 像素就是转圈那么粗的环 */
+.fly { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; border-radius: 99px; pointer-events: none; }
+/* 飞的时候：条上的色块当场换成小环（不淡）；头像和文字不放大回弹，等小环落到头像上再淡进来，和胶囊一起停住 */
+.pill.flying .chase { transition: none; }
+.pill.hold .chase { opacity: 0; }
+.pill.flying .layer.small { transform: translateX(-50%); }
+.pill.flying .layer.small.on { transition: opacity .13s ease .39s; }
+/* 跑到哪由 ui/island.js 的 motionOf 定 */
+.seg { position: absolute; left: 0; top: 0; width: 100%; height: 30%; border-radius: 3px; background: var(--v); will-change: transform; }
+body[data-edge="top"] .seg { width: 30%; height: 100%; }
+
+/* ---------- 胶囊：宽高按内容量出来，带回弹地变过去 ---------- */
+.pill { position: relative; overflow: hidden; width: 96px; height: 30px; border-radius: 15px; background: var(--bg); cursor: pointer; box-shadow: var(--pill-edge), 0 0 0 0 transparent, var(--pill-drop);
+  transition: width var(--dur) var(--spring), height var(--dur) var(--spring), border-radius var(--dur) var(--spring), background-color .18s ease, box-shadow .32s ease, transform .2s var(--spring), opacity .3s ease; }
+.pill[data-state="idle"] { opacity: .85; }
+.pill[data-state="wait"] { box-shadow: var(--pill-edge), 0 0 0 2px var(--amber), var(--pill-drop); }
+.pill[data-state="stop"] { box-shadow: var(--pill-edge), 0 0 0 2px var(--red), var(--pill-drop); }
+.pill[data-state="done"] { box-shadow: var(--pill-edge), 0 0 0 2px var(--green), var(--pill-drop); }
+.pill.pressed { transform: scale(.95); }
+.pill.bounce { animation: bounce .62s var(--spring) .3s both; }
+@keyframes bounce { 0% { transform: scale(1); } 35% { transform: scale(1.05); } 65% { transform: scale(.985); } 100% { transform: scale(1); } }
+
+/* 三层内容叠在胶囊里：换层时旧的很快淡出，新的放大淡入，比胶囊变形晚一点出来 */
+.layer { position: absolute; top: 0; height: 100%; display: flex; align-items: center; opacity: 0; pointer-events: none; transition: opacity .12s ease, transform var(--dur) var(--spring); }
+.layer.on { opacity: 1; pointer-events: auto; transition: opacity .22s ease .13s, transform var(--dur) var(--spring) .13s; }
+.layer.small { left: 50%; width: max-content; max-width: 540px; box-sizing: border-box; gap: 8px; padding: 0 14px 0 6px; transform: translateX(-50%) scale(.86); }
+.layer.small.on { transform: translateX(-50%); }
+.pill[data-state="idle"] .layer.small { padding: 0 5px; }
+.layer.urgent, .layer.done { left: 0; width: 540px; box-sizing: border-box; gap: 12px; padding: 10px 8px 10px 16px; transform: scale(.86); }
+.layer.urgent.on, .layer.done.on { transform: none; }
+/* 答题卡（在岛上直接答）：胶囊长成一张卡，宽和提醒一样，高按内容量出来（ui/island.js 的 render） */
+.layer.answer { left: 0; width: 540px; height: auto; box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 12px 12px 16px; cursor: default; transform: scale(.94); transform-origin: 50% 0; }
+.layer.answer.on { transform: none; }
+.ahead { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.ahead .dot { flex: none; width: 8px; height: 8px; border-radius: 4px; }
+.ahead .t { flex: 1; min-width: 0; font-size: 12px; color: var(--amber-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amore { flex: none; height: 28px; padding: 0 6px 0 10px; border-radius: 14px; display: flex; align-items: center; gap: 2px; background: var(--amber-bg); color: var(--amber-fg); font-size: 12px; font-weight: 600; }
+.amore svg { width: 14px; height: 14px; }
+.aout { flex: none; height: 28px; padding: 0 12px 0 9px; border-radius: 14px; display: flex; align-items: center; gap: 6px; background: var(--card); color: var(--fg); font-size: 12px; font-weight: 600; }
+.aout img.glyph { display: block; width: 14px; height: 14px; }
+.aout:hover { background: var(--card-hover); }
+.aq { display: flex; align-items: baseline; gap: 8px; margin-top: -2px; }
+.aq .qt { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.atag { margin-left: 8px; padding: 1px 7px; border-radius: 8px; background: var(--card); color: var(--muted); font-size: 11px; font-weight: 600; vertical-align: 2px; white-space: nowrap; }
+.apage { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.agrid { display: grid; gap: 6px; }
+.agrid.c1 { grid-template-columns: minmax(0, 1fr); }
+.agrid.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agrid.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.aopt { height: 52px; padding: 0 10px; box-sizing: border-box; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--card); text-align: center; font-size: 13px; font-weight: 500; line-height: 1.3; }
+.aopt span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.aopt:hover { background: var(--card-hover); }
+.aopt.on { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--amber); }
+.aopt.on svg { flex: none; width: 15px; height: 15px; color: var(--amber-fg); }
+/* 带说明的选项一行一个：名字一行，说明最多三行，直接看得到 */
+/* 屏幕矮时选项列表限高、能滚（和计划框一样按 --abox），提交按钮不掉到屏幕外；留出焦点框的位置 */
+.agrid.listed { max-height: var(--abox, 400px); overflow-y: auto; padding: 3px; margin: -3px; }
+.agrid.listed .aopt { height: auto; min-height: 46px; padding: 9px 12px; justify-content: flex-start; text-align: left; gap: 10px; }
+.aopt .atx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aopt .al { font-weight: 600; }
+.aopt .ad { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+/* 选项前的数字：只在用键盘答时显示（按几选第几个） */
+.aopt .anum { display: none; flex: none; width: 18px; height: 18px; border-radius: 6px; align-items: center; justify-content: center; background: var(--hover2); color: var(--fg2); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kb .aopt .anum { display: flex; }
+.aprev { flex: none; align-self: center; width: 26px; height: 26px; margin-left: -4px; border-radius: 13px; display: flex; align-items: center; justify-content: center; color: var(--fg3); }
+.aprev:hover { background: var(--card-hover); }
+/* 用键盘答题时，焦点在哪一眼看得到；答题卡本身拿焦点时不画框 */
+.kb :focus { outline: 2px solid var(--amber); outline-offset: 2px; }
+.kb .layer.answer:focus { outline: none; }
+.acode, .aplan { overflow-y: auto; padding: 10px 12px; border-radius: 12px; background: var(--card); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+/* 计划、命令框能长多高由页面按屏幕可用高度算（--abox，最多 400），少滚几下 */
+.acode { max-height: var(--abox, 400px); font: 13px/1.5 'Cascadia Mono', Consolas, monospace; }
+.aplan { max-height: var(--abox, 400px); font-size: 13px; line-height: 1.5; }
+.acode::-webkit-scrollbar, .aplan::-webkit-scrollbar { width: 0; }
+.aact { display: flex; justify-content: flex-end; gap: 8px; }
+.abtn { height: 40px; padding: 0 22px; border-radius: 20px; font-size: 13px; font-weight: 600; }
+.abtn.yes { background: var(--green-fg); color: var(--on-green); }
+.abtn.no { background: var(--red-bg); color: var(--red-fg); }
+.abtn:disabled { opacity: .45; cursor: default; }
+.layer.answer button { transition: background-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .18s var(--settle); }
+.layer.answer button:not(:disabled):active { transform: scale(.96); }
+/* 标题太长时缩短它，跑了多久和几件等你一直看得全 */
+.ptext { min-width: 0; font-size: 13px; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ptext:is(.time, .note) { flex: none; }
+.ptext.time { margin-left: -4px; }
+.ptext.ok { color: var(--green-fg); }
+/* 还有几件等你、停住了：急事提醒缩回小胶囊后靠这句小字看出来 */
+.ptext.note { font-size: 12px; color: var(--fg3); }
+.ptext:empty { display: none; }
+.avslot { flex: none; display: flex; }
+
+.lead { flex: none; }
+.dot { width: 10px; height: 10px; border-radius: 5px; background: var(--amber); }
+/* 藏着的时候不动 */
+.layer.on .breathe { animation: breathe 2.8s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--amber) 45%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 0%, transparent); } }
+
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.meta { display: flex; gap: 12px; font-size: 12px; }
+.meta .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta .time { flex: none; }
+[data-state="wait"] .meta { color: var(--amber-fg); }
+[data-state="stop"] .meta { color: var(--red-fg); }
+[data-state="done"] .meta { color: var(--green-fg); }
+.main { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.go { flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; }
+[data-state="wait"] .go { color: var(--amber-fg); }
+[data-state="stop"] .go { color: var(--red-fg); }
+.more { position: relative; flex: none; height: 36px; padding: 0 12px; border-radius: 18px; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; }
+[data-state="wait"] .more { background: var(--amber-bg); color: var(--amber-fg); }
+[data-state="stop"] .more { background: var(--red-bg); color: var(--red-fg); }
+/* 做完了、停住了两个圆形图标（ui/island.js 的 ICON.done / ICON.stop）：圆用状态色，里面的勾和叹号用压在它上面的颜色 */
+.ic-ok, .ic-bad { stroke: none; }
+.ic-ok { fill: var(--green); } .ic-on-ok { stroke: var(--on-green); }
+.ic-bad { fill: var(--red); } .ic-on-bad { stroke: var(--on-red); }
+.reddot { position: absolute; right: 2px; top: 2px; width: 8px; height: 8px; border-radius: 4px; background: var(--red); }
+.tick { flex: none; width: 40px; height: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; background: var(--green-bg); color: var(--green-fg); }
+.row .tick { width: 36px; height: 36px; border-radius: 18px; }
+.row.stop .tick { background: var(--red-bg); color: var(--red-fg); }
+
+/* ---------- 头像 ---------- */
+.avs { display: flex; align-items: center; gap: 8px; }
+.avs.idle { gap: 5px; }
+.av { position: relative; flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; }
+.avs.idle .av { width: 20px; height: 20px; }
+.face { width: 22px; height: 22px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.avs.idle .face { width: 20px; height: 20px; border-radius: 10px; font-size: 10px; filter: var(--idle-filter); }
+.ring { position: absolute; inset: 0; }
+/* 头像里是各家自己的 logo，底子一律是一块灰（深色里深灰、浅色里浅灰）；外面转的圈还是各家的颜色 */
+.face { background: var(--face); color: var(--fg2); overflow: hidden; }
+.face img.glyph { display: block; width: 15px; height: 15px; }
+.avs.idle .face img.glyph { width: 13px; height: 13px; }
+/* 有浅色那一份的 logo 包着一层 picture：让它不占位，样式照样落在里面的 img 上 */
+.face picture { display: contents; }
+/* 智能体页、添加页的头像：不按"在不在跑"调暗，大一号 */
+:is(.prow, .ptile, .dtop) .av { width: 30px; height: 30px; }
+:is(.prow, .ptile) .face { width: 30px; height: 30px; border-radius: 15px; }
+:is(.prow, .ptile, .dtop) .av:not(.run) .face { opacity: 1; filter: none; }
+:is(.prow, .ptile) .face img.glyph { width: 19px; height: 19px; }
+/* 不是 Claude 的会话：标题前的小 logo */
+.vlogo { flex: none; width: 14px; height: 14px; }
+.av { color: var(--v); }
+.av.grok { color: var(--fg2); }
+.av:not(.run) .face { opacity: .75; }
+.avs:not(.idle) .av:not(.run) .face { filter: saturate(.5); }
+.badge { position: absolute; right: -5px; bottom: -4px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: var(--badge-bg); color: var(--badge-fg); font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.gdot { position: absolute; left: 0; top: 0; width: 10px; height: 10px; border-radius: 5px; background: var(--green); box-shadow: 0 0 0 2px var(--bg); }
+
+.spin { will-change: transform; } /* 转到几度由 ui/island.js 的 motionOf 定 */
+
+/* ---------- 右键菜单（画布上选的"甲 · 紧凑列表"）：位置由 ui/island.js 按右键那一下摆，往下开时从左上角长出来 ---------- */
+.menu { position: fixed; left: 0; top: 0; width: 216px; box-sizing: border-box; padding: 6px; border-radius: 14px; background: var(--bg); box-shadow: var(--panel-shadow); display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
+  opacity: 0; transform: scale(.96); visibility: hidden; pointer-events: none; transition: opacity .12s ease, transform .16s var(--settle), visibility 0s linear .16s; }
+.menu.open { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity .12s ease, transform .22s var(--spring), visibility 0s; }
+.mi { flex: none; height: 34px; padding: 0 10px; border-radius: 9px; display: flex; align-items: center; gap: 10px; text-align: left; transition: background-color .12s ease; }
+.mi:hover { background: var(--card-hover); }
+.mi > svg { flex: none; width: 16px; height: 16px; color: var(--fg3); }
+.mi .ml { flex: 1; white-space: nowrap; }
+.mi[aria-disabled="true"] { opacity: .4; cursor: default; }
+.mi[aria-disabled="true"]:hover { background: none; }
+.mi.danger, .mi.danger > svg { color: var(--red-fg); }
+.mi .pdots { gap: 3px; }
+.mi .pdots i { width: 6px; height: 6px; border-radius: 3px; }
+.mbadge { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--green-bg); color: var(--green-fg); font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.msep { flex: none; height: 1px; margin: 4px 10px; background: var(--line); }
+.menu::-webkit-scrollbar { width: 0; }
+
+/* ---------- 面板 ---------- */
+.panel { position: absolute; left: 50%; top: 48px; margin-left: -280px; width: 560px; box-sizing: border-box; max-height: 780px; overflow-x: hidden; overflow-y: auto; border-radius: 28px; background: var(--bg); padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 16px; box-shadow: var(--panel-shadow);
+  transform-origin: 50% 0; opacity: 0; transform: scale(.5, .12); pointer-events: none; transition: opacity .16s ease, transform .31s ease, top var(--dur) var(--spring); }
+.panel.open { opacity: 1; transform: none; pointer-events: auto; transition: opacity .2s ease, transform .58s var(--spring), top var(--dur) var(--spring); }
+/* 换页（ui/island.js 的 turnPage）：高度从旧页过渡到新页；新内容从往里走 / 往回走的方向滑进来、淡入，前后几块错开一点 */
+.panel.open.sizing { transition: opacity .2s ease, transform .58s var(--spring), top var(--dur) var(--spring), height .34s var(--settle); }
+.panel.turn-fwd > * { animation: turnFwd .34s var(--settle) both; }
+.panel.turn-back > * { animation: turnBack .34s var(--settle) both; }
+.panel.turn-fwd > :nth-child(2), .panel.turn-back > :nth-child(2) { animation-delay: 30ms; }
+.panel.turn-fwd > :nth-child(3), .panel.turn-back > :nth-child(3) { animation-delay: 60ms; }
+.panel.turn-fwd > :nth-child(n+4), .panel.turn-back > :nth-child(n+4) { animation-delay: 90ms; }
+@keyframes turnFwd { from { opacity: 0; transform: translateX(28px); } }
+@keyframes turnBack { from { opacity: 0; transform: translateX(-28px); } }
+/* 点下去轻轻一按：按住时缩一点、松开弹回；悬停的底色淡入淡出。整行的缩得少一点，灰掉的不动 */
+.panel button { transition: background-color .15s ease, color .15s ease, opacity .15s ease, box-shadow .15s ease, transform .18s var(--settle); }
+.panel button[data-act]:active { transform: scale(.96); }
+.panel button[data-act]:is(.srow, .fbtn, .dsw, .ptile, .prow):active { transform: scale(.985); }
+.panel button:is(.pmain, .pctl):active { transform: none; }
+.row, .prow { transition: background-color .15s ease, transform .18s var(--settle); }
+.panel .row[data-act]:active, .prow:has(.pmain:active) { transform: scale(.985); }
+.pact { transition: background-color .15s ease, opacity .15s ease, transform .18s var(--settle); }
+.pctl:active .pact { transform: scale(.94); }
+.panel::-webkit-scrollbar { width: 0; }
+.group { display: flex; flex-direction: column; gap: 8px; }
+.gh { display: flex; align-items: center; font-size: 12px; font-weight: 600; }
+.gh span { flex: 1; }
+.wait .gh { color: var(--amber-fg); } .stop .gh { color: var(--red-fg); } .run .gh { color: var(--fg2); } .done .gh { color: var(--green-fg); } .today .gh { color: var(--fg3); }
+.link { font-size: 12px; color: var(--green-fg); padding: 4px 6px; border-radius: 8px; }
+.link:hover { background: var(--green-hover); }
+
+.row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--card); cursor: pointer; }
+.row:hover { background: var(--card-hover); }
+.row.wait { background: var(--wait-row); } .row.wait:hover { background: var(--wait-row-hover); }
+.row.stop, .row.done { flex-direction: row; align-items: center; gap: 8px; padding-right: 8px; }
+.row.stop { background: var(--stop-row); } .row.done { background: var(--done-row); }
+.panel > .row { flex-direction: row; align-items: center; gap: 12px; }
+.grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.r1 { display: flex; align-items: center; gap: 12px; }
+.r1 .title { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r1 .time { flex: none; font-size: 12px; color: var(--muted); }
+.row.wait .time { color: var(--amber-fg); } .row.stop .time { color: var(--red-fg); }
+.r1 .lead { color: var(--fg2); display: flex; }
+.r2 { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg2); min-width: 0; }
+.txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg3); font-size: 12px; }
+.row.stop .txt { color: var(--red-fg); }
+/* 做完了、停住了的那句话写两行：多半看完就不用切过去 */
+.row.stop .txt, .row.done .txt, .row.fail .txt { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tag { flex: none; padding: 1px 6px; border-radius: 6px; background: var(--tag-bg); color: var(--amber-fg); font-weight: 600; }
+
+.chips { display: flex; gap: 6px; flex-wrap: wrap; padding-left: 24px; }
+.row.done .chips { padding-left: 0; }
+.chip { background: var(--chip); color: var(--chip-fg); display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; white-space: nowrap; }
+.chip i { width: 7px; height: 7px; border-radius: 4px; background: currentColor; }
+.chip .spin { width: 9px; height: 9px; }
+.chip.fail { background: var(--fail-chip); color: var(--muted); }
+
+.today { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tile { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 8px; border-radius: 14px; background: var(--card); text-align: left; }
+.tile .tt { flex: 1; }
+.tile .tt small { color: var(--muted); }
+/* 额度：两个小环，按剩余画；剩两成以内环变橙，用完了整圈变红（和查不到的空灰圈一眼分得开）。环里平时写剩下的百分比，鼠标停在"今天各家"上换成 5h / 周，看清哪个环是哪个。
+   窗口拿不到键盘焦点（focusable: false），读屏靠每个环的 aria-label 读数字 */
+.q { position: relative; flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-variant-numeric: tabular-nums; }
+.qr { position: absolute; inset: 0; transform: rotate(-90deg); }
+.qr circle { fill: none; stroke-width: 4; }
+.qr .trk { stroke: var(--line); }
+.qr .arc { stroke: currentColor; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.q { color: var(--v); }
+.q.low { color: var(--amber); }
+.q.out .arc, .q.none .arc { visibility: hidden; }
+.q.out .trk { stroke: var(--red); }
+.q.out i { color: var(--red-fg); }
+.q i, .q em { position: absolute; font-style: normal; font-weight: 500; transition: opacity .18s ease; }
+.q i { opacity: 0; color: var(--faint); }
+.q em { color: var(--fg2); }
+.q em small { font-size: 8px; } /* % 小一号："100%" 在环里不碰到圈 */
+.q.low em { color: var(--amber-fg); }
+.q.out em { color: var(--red-fg); }
+.q.none em { color: var(--faint); }
+.today:hover .q i { opacity: 1; }
+.today:hover .q em { opacity: 0; }
+.tile:hover { background: var(--card-hover); }
+/* 额度半小时没查到新数：环变淡（详情页另写是多久前的） */
+.tile.old .q, .dtiles.old .q { opacity: .45; }
+.tt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tt b { font-size: 13px; font-weight: 600; }
+.tt small { font-size: 11px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.empty { font-size: 13px; color: var(--muted); padding: 4px 2px; }
+/* 面板最下面的两个大按钮；设置页底下的两个按钮也用它 */
+.foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fbtn { height: 44px; border-radius: 14px; background: var(--card); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--fg2); }
+.fbtn:hover { background: var(--card-hover); }
+/* 设置页 */
+.srows { display: flex; flex-direction: column; gap: 6px; }
+.srow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; box-sizing: border-box; border-radius: 14px; background: var(--card); text-align: left; }
+.srow:hover { background: var(--card-hover); }
+.srow .lbl { flex: 1; font-size: 14px; font-weight: 500; }
+/* 开关：--k 是圆钮多大，--go 是它滑多远；菜单里的小一号 */
+.sw { --k: 20px; --go: 18px; flex: none; position: relative; width: calc(var(--k) + var(--go) + 6px); height: calc(var(--k) + 6px); border-radius: 13px; background: var(--track-off); transition: background .2s, box-shadow .15s ease; }
+.sw.small { --k: 12px; --go: 12px; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: var(--k); height: var(--k); border-radius: 10px; background: var(--knob); transition: transform .25s var(--spring), background .2s; }
+.sw.on { background: var(--fg); }
+.sw.on::after { transform: translateX(var(--go)); background: var(--bg); }
+.sstate { font-size: 12px; white-space: nowrap; color: var(--muted); }
+.sstate.no { color: var(--amber-fg); }
+.kbd.off { opacity: .45; }
+.dnone.stale { color: var(--amber-fg); }
+.kbd { flex: none; padding: 3px 8px; border-radius: 7px; background: var(--hover2); color: var(--fg2); font: 600 12px 'Cascadia Mono', Consolas, monospace; }
+/* 语言、外观：三个并排的按钮。类名别用 seg，那是贴边进度条上的色块 */
+.picks { position: relative; display: flex; flex: none; padding: 3px; border-radius: 12px; background: var(--well); gap: 2px; }
+/* 选中的底色：一块滑过去（位置、宽度由 ui/island.js 的 placePicks 放进 --x、--w；--live 是第一次放好以后才有过渡） */
+.picks::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0)); border-radius: 9px; background: var(--pick-on);
+  transition: transform calc(var(--live, 0) * 320ms) var(--settle), width calc(var(--live, 0) * 320ms) var(--settle); }
+.picks button { position: relative; height: 34px; padding: 0 12px; border-radius: 9px; font-size: 13px; color: var(--muted); }
+.picks button:hover { color: var(--fg2); }
+.picks button.on { color: var(--fg); font-weight: 600; }
+.srow > svg { flex: none; width: 16px; height: 16px; color: var(--faint); }
+.pdots { display: flex; gap: 4px; }
+.pdots i { width: 8px; height: 8px; border-radius: 4px; background: var(--v); }
+/* 智能体页 */
+.phead { display: flex; align-items: center; gap: 2px; }
+/* 标题旁边的加号：进添加页。和返回键一样的圆 */
+.padd { flex: none; width: 36px; height: 36px; border-radius: 18px; display: flex; align-items: center; justify-content: center; background: var(--card-hover); color: var(--fg2); }
+.padd:hover { background: var(--hover2); }
+.pref { margin-left: auto; height: 40px; padding: 0 12px; border-radius: 16px; background: var(--card); display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg3); }
+.pref:hover { background: var(--card-hover); }
+.prow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 0 14px; box-sizing: border-box; border-radius: 14px; background: var(--card); text-align: left; }
+button.prow:hover { background: var(--card-hover); }
+/* 有两块的一行：左边（图标、名字、状态）进详情，右边的开关 / 按钮单独点；两块都撑满整行高，好点 */
+.prow:has(.pmain) { gap: 0; padding: 0; }
+.pmain { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 14px; border-radius: 14px; text-align: left; }
+.pctl { flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 14px 0 8px; border-radius: 14px; }
+.prow:has(.pmain:hover) { background: var(--card-hover); }
+.pctl:hover .pact { background: var(--hover2); }
+.pctl:hover .pact.main { opacity: .88; background: var(--fg); }
+:is(.prow, .ptile) .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+:is(.prow, .ptile) .nm b { font-size: 14px; font-weight: 600; }
+.pst { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pst i { flex: none; width: 7px; height: 7px; border-radius: 4px; background: currentColor; }
+.pst.ok { color: var(--ok); }
+.pst.warn { color: var(--amber-fg); }
+.pst.off, .pst.busy { color: var(--muted); }
+.pst.bad { color: var(--red-fg); }
+.pact { flex: none; height: 38px; padding: 0 16px; border-radius: 19px; display: flex; align-items: center; font-size: 13px; font-weight: 600; background: var(--btn); color: var(--fg); }
+.pact.main { background: var(--fg); color: var(--bg); }
+/* 一家都没加时的"添加智能体" */
+.prow.addrow { color: var(--fg2); }
+.prow.addrow > svg { flex: none; width: 30px; }
+/* 添加页：两列，每家一块，加进来了的描一圈、打勾 */
+.ptiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ptile { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 0 12px; box-sizing: border-box; border-radius: 14px; background: var(--card); text-align: left; box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .15s ease; }
+.ptile:hover { background: var(--card-hover); }
+.ptile.on { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.ptile > svg { flex: none; color: var(--fg); }
+/* 智能体详情页（方案 B）：一张大卡片放账号、按钮、版本、开关；下面一排额度格子，最下面从列表移出 */
+.dhero { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 20px; background: var(--card); }
+.dtop { display: flex; align-items: center; gap: 12px; }
+.dtop .av { width: 44px; height: 44px; }
+.dtop .face { width: 44px; height: 44px; border-radius: 22px; background: var(--face); }
+.dtop .face img.glyph { width: 26px; height: 26px; }
+.dtop .nm, .dsec .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dname { display: flex; align-items: center; gap: 8px; }
+.dname b { font-size: 18px; font-weight: 700; }
+.dplan { height: 22px; padding: 0 9px; border-radius: 11px; display: inline-flex; align-items: center; background: var(--btn); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.dtop .pst svg { flex: none; }
+.dbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dbtns.one { grid-template-columns: 1fr; }
+.dbtn { height: 34px; border-radius: 17px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--btn); font-size: 13px; font-weight: 600; transition: background .15s ease, color .15s ease; }
+.dbtn:hover { background: var(--hover2); }
+/* 正在做的时候：按钮留在原处，灰掉（点了的那个转圈） */
+.dbtn.off, .dbtn.off:hover { cursor: default; color: var(--muted); background: var(--btn); opacity: .8; }
+.pact.off { color: var(--muted); }
+.dbtn.main { background: var(--fg); color: var(--bg); }
+.dbtn.main:hover { opacity: .88; }
+.dbtn.danger { background: var(--red-bg); color: var(--red-fg); }
+.dbtn.danger.on { background: var(--red); color: var(--on-red); }
+.dsec { display: flex; align-items: center; gap: 10px; min-height: 30px; padding-top: 12px; border-top: 1px solid var(--line); text-align: left; }
+.dsec .pact { height: 30px; padding: 0 14px; font-size: 12px; }
+.dver .dsub { flex: 1; min-width: 0; }
+.dsec .mono { font: 13px 'JetBrains Mono', Consolas, monospace; }
+.dnew { color: var(--amber-fg); }
+.dsub { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsw .lbl { font-size: 14px; font-weight: 500; }
+/* 整行都能点：鼠标放上去开关外面亮一圈 */
+button.dsw:hover .sw { box-shadow: 0 0 0 4px var(--hover2); }
+.dsub .bad { color: var(--red-fg); }
+/* 从列表移出：不抢眼的一行字，点了第一下变成红底的确认 */
+.fbtn.quiet { height: 36px; background: none; font-size: 12px; color: var(--muted); }
+.fbtn.quiet:hover { background: var(--card); color: var(--fg2); }
+.fbtn.danger, .fbtn.danger:hover { background: var(--red); color: var(--on-red); }
+.dnone { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 16px; background: var(--card); font-size: 12px; color: var(--muted); }
+.dtiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dtiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* 额度格子：环在左，名字和重置时间在右 */
+.dtile { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--card); }
+.dtile .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dtile b { font-size: 13px; font-weight: 600; }
+.dtile small { font-size: 11px; line-height: 1.35; color: var(--muted); } /* 三格时英文放不下一行就折一行，不截断 */
+.q.dq { flex: none; width: 46px; height: 46px; font-size: 11px; font-weight: 600; letter-spacing: -.2px; }
+.q.dq .qr circle { stroke-width: 3; }
+.q.dq em small { font-size: 9px; }
+.q.dq.credit .trk { stroke: var(--green); }
+.q.dq.credit em { display: flex; color: var(--green-fg); }
+.q.dq.credit em svg { width: 20px; height: 20px; }
+.bigbtn { align-self: center; height: 48px; padding: 0 28px; margin: 6px 0; border-radius: 24px; background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 600; }
+
+.back { display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 4px; border-radius: 22px; text-align: left; }
+.back > svg { flex: none; width: 36px; height: 36px; padding: 10px; box-sizing: border-box; border-radius: 18px; background: var(--card-hover); color: var(--fg2); }
+.back:hover > svg { background: var(--hover2); }
+.sdot { display: block; width: 8px; height: 8px; margin: 0 2px; border-radius: 4px; background: var(--fg); }
+.sdot.fail { background: var(--sdot-fail); }
