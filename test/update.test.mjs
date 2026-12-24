@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createUpdater, readManifest, RETRY_MS, signManifest, WAIT_MS } from '../core/update.mjs';
+import { createUpdater, readManifest, RETRY_MS, WAIT_MS } from '../core/update.mjs';
+import { signManifest } from '../scripts/release.mjs';
 import { STRINGS } from '../core/i18n.mjs';
 import { forAll, inTemp, source, T0, until } from './helpers.mjs';
 
@@ -59,21 +60,21 @@ test('装好打开时安装包还没退出、删不掉：照样开得起来，�
   }));
 
 test('签名：少一个字、换一个数、换一把钥匙签的都不认；原样的认', () =>
-  forAll(200, (r) => {
+  forAll(200, async (r) => {
     const { m } = release(`${r.int(0, 9)}.${r.int(0, 20)}.${r.int(0, 99)}`);
     const { signature, ...plain } = m;
-    assert.deepEqual(readManifest(JSON.stringify(m), KEY.publicKey), plain);
+    assert.deepEqual(await readManifest(JSON.stringify(m), KEY.publicKey), plain);
     const k = r.pick(Object.keys(plain));
     const other = { ...m, [k]: typeof m[k] === 'number' ? m[k] + 1 : k === 'version' ? '99.0.0' : k === 'file' ? 'x.exe' : sha256(String(r.int(0, 1e9))) };
-    assert.equal(readManifest(JSON.stringify(other), KEY.publicKey), null, k);
-    assert.equal(readManifest(JSON.stringify(m), pair().publicKey), null);
-    assert.equal(readManifest(JSON.stringify(m).slice(0, r.int(0, 50)), KEY.publicKey), null);
-    assert.equal(readManifest(JSON.stringify(m), ''), null);
+    assert.equal(await readManifest(JSON.stringify(other), KEY.publicKey), null, k);
+    assert.equal(await readManifest(JSON.stringify(m), pair().publicKey), null);
+    assert.equal(await readManifest(JSON.stringify(m).slice(0, r.int(0, 50)), KEY.publicKey), null);
+    assert.equal(await readManifest(JSON.stringify(m), ''), null);
   }));
 
-test('签过名的也只认老实的文件名和版本号：安装包写不到更新目录外面去', () => {
+test('签过名的也只认老实的文件名和版本号：安装包写不到更新目录外面去', async () => {
   for (const bad of [{ file: '..\\x.exe' }, { file: '../x.exe' }, { file: 'x.bat' }, { version: '1.0' }, { version: '1.0.0/../..' }, { size: 0 }, { at: null }]) {
-    assert.equal(readManifest(JSON.stringify(signManifest({ ...release('1.0.1').m, ...bad }, KEY.privateKey)), KEY.publicKey), null, JSON.stringify(bad));
+    assert.equal(await readManifest(JSON.stringify(signManifest({ ...release('1.0.1').m, ...bad }, KEY.privateKey)), KEY.publicKey), null, JSON.stringify(bad));
   }
 });
 

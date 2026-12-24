@@ -3,7 +3,7 @@
 //   node scripts/release.mjs build      改动都提交了、测试都过了，才做安装包（dist/）
 //   node scripts/release.mjs publish    签名、传到发布页，再照灵动岛的做法读回来核对。装着的 2 小时后开始自己更新
 //   node scripts/release.mjs withdraw   发错了：2 小时内撤回这一版，发布页换回上一版
-// 要：本机装的 NSIS（makensis）、登录过的 gh、npm install 和 npm run setup 过。
+// 要：本机装的 NSIS（makensis）、登录过的 gh。
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -12,16 +12,15 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isNewer } from '../core/providers.mjs';
 import { PUBLIC_KEY, RELEASES, REPO } from '../core/release.mjs';
-import { readManifest, sameFile, signManifest } from '../core/update.mjs';
+import { readManifest, sameFile, signedText } from '../core/update.mjs';
+import { buildExe } from './app-exe.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DIST = path.join(ROOT, 'dist');
-const ELECTRON = path.join(ROOT, 'node_modules', 'electron', 'dist');
 const KEY_FILE = path.join(os.homedir(), '.agent-island', 'release-key.pem');
 const { version: VERSION } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 // 装到别人电脑上的只有这些：测试、说明、打包脚本都不带。
-const APP_FILES = ['main.mjs', 'preload.cjs', 'core', 'ui', 'bin', 'skills', 'assets/icon.ico'];
-const LOCALES = ['en-US.pak', 'zh-CN.pak', 'zh-TW.pak'];
+const APP_FILES = ['main.mjs', 'shell/js', 'core', 'ui', 'bin', 'skills', 'assets/icon.ico'];
 
 // stdio 'inherit' 时 execFileSync 不收 stdout、返回 null（跑测试那次就是），兜住再 trim。
 const run = (file, args, options = {}) => String(execFileSync(file, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024, ...options }) ?? '').trim();
@@ -31,13 +30,11 @@ const stopIf = (bad, why) => {
 const installerName = (version) => `Agent-Island-${version}.exe`;
 export const publicKeyOf = (privateKey) => crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'der' }).toString('base64');
 
-/** 装好以后那个文件夹的样子：Electron 的运行库、灵动岛自己的程序、resources/app 里的源码。 */
-export async function stage(dir, { name = 'Agent Island', version = VERSION } = {}) {
-  const { islandExe } = await import('./app-exe.mjs');
+/** 装好以后那个文件夹的样子：灵动岛的程序和它旁边的两个 dll、resources/app 里的源码。 */
+export function stage(dir, { name = 'Agent Island', version = VERSION } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
-  const skip = new Set(['electron.exe', 'Agent Island.exe', 'default_app.asar']);
-  fs.cpSync(ELECTRON, dir, { recursive: true, filter: (from) => !skip.has(path.basename(from)) && (path.basename(path.dirname(from)) !== 'locales' || LOCALES.includes(path.basename(from))) });
-  fs.writeFileSync(path.join(dir, `${name}.exe`), islandExe({ name, version }));
+  buildExe(dir, { name, version });
+  fs.copyFileSync(path.join(ROOT, 'shell', 'lib', 'LICENSE.txt'), path.join(dir, 'WebView2 LICENSE.txt'));
   const app = path.join(dir, 'resources', 'app');
   for (const f of APP_FILES) fs.cpSync(path.join(ROOT, f), path.join(app, f), { recursive: true });
   fs.writeFileSync(path.join(app, 'package.json'), `${JSON.stringify({ name: name.toLowerCase().replaceAll(' ', '-'), version, type: 'module', main: 'main.mjs' }, null, 2)}\n`);
@@ -53,6 +50,8 @@ export function pack(dir, out, { name = 'Agent Island', version = VERSION } = {}
   const defs = { NAME: name, FOLDER: name.replaceAll(' ', ''), VERSION: version, STAGE: dir, OUT: out, REMOVE_LIST: list, SIZE_KB: Math.round(size / 1024) };
   run(makensis, ['/V2', '/INPUTCHARSET', 'UTF8', ...Object.entries(defs).map(([k, v]) => `/D${k}=${v}`), path.join(ROOT, 'scripts', 'installer.nsi')]);
 }
+
+export const signManifest = (m, privateKey) => ({ ...m, signature: crypto.sign(null, signedText(m), privateKey).toString('base64') });
 
 /** 更新信息：安装包是哪个、指纹多少、什么时候发的，签上名。 */
 export async function manifestOf(file, version, privateKey, at = Date.now()) {
@@ -106,10 +105,10 @@ async function build() {
   run('npm.cmd', ['test'], { shell: true, stdio: 'inherit' });
   const dir = path.join(DIST, 'app');
   const out = path.join(DIST, installerName(VERSION));
-  await stage(dir);
+  stage(dir);
   pack(dir, out);
   fs.writeFileSync(`${out}.commit`, run('git', ['rev-parse', 'HEAD']));
-  console.log(`做好了：${out}（${Math.round(fs.statSync(out).size / 1024 / 1024)} MB）`);
+  console.log(`做好了：${out}（${(fs.statSync(out).size / 1024 / 1024).toFixed(2)} MB）`);
 }
 
 async function publish() {
@@ -142,7 +141,7 @@ async function publish() {
 /** 照灵动岛的做法读发布页：最新的是哪一版，签名对不对。 */
 async function onSite() {
   const res = await fetch(`${RELEASES}/latest/download/latest.json`, { cache: 'no-store' });
-  return res.ok ? readManifest(await res.text(), PUBLIC_KEY) : null;
+  return res.ok ? await readManifest(await res.text(), PUBLIC_KEY) : null;
 }
 
 async function withdraw() {

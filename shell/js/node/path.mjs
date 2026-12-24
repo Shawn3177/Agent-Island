@@ -23,9 +23,8 @@ function tidy(rest, rooted) {
 
 export function normalize(p) {
   const [root, rooted, rest] = split(p);
-  const body = tidy(rest, rooted);
-  const tail = body && /[\\/]$/.test(p) ? '\\' : '';
-  return `${root}${rooted ? '\\' : ''}${body}${tail}` || '.';
+  const body = tidy(rest, rooted) || (rooted ? '' : '.');
+  return `${root}${rooted ? '\\' : ''}${body}${body && /[\\/]$/.test(p) ? '\\' : ''}`;
 }
 export const isAbsolute = (p) => {
   const [, rooted] = split(p);
@@ -33,7 +32,9 @@ export const isAbsolute = (p) => {
 };
 export function join(...parts) {
   const all = parts.filter(Boolean);
-  return all.length ? normalize(all.join('\\')) : '.';
+  if (!all.length) return '.';
+  const p = all.join('\\');
+  return normalize(/^[\\/]{2}[^\\/]/.test(all[0]) ? p : p.replace(/^[\\/]{2,}/, '\\')); // 不能把 \\ 和 x 接成网络路径
 }
 export function resolve(...parts) {
   let [root, rooted, rest] = ['', false, ''];
@@ -68,9 +69,7 @@ export function relative(from, to) {
 export function dirname(p) {
   const [root, rooted, rest] = split(p);
   const cut = rest.replace(/\\+$/, '').lastIndexOf('\\');
-  const body = cut > 0 ? rest.slice(0, cut).replace(/\\+$/, '') : '';
-  const lead = String(p).slice(0, root.length); // 原来怎么写的就怎么留
-  return `${lead}${body || (rooted ? String(p).slice(root.length, root.length + 1) : '')}` || '.';
+  return String(p).slice(0, root.length + (cut > 0 ? cut : Number(rooted))) || '.'; // 原来怎么写的就怎么留
 }
 export function basename(p, ext = '') {
   const [, , rest] = split(p);

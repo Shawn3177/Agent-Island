@@ -8,7 +8,7 @@ import { code, forAll, random, T0 } from './helpers.mjs';
 import { chasePhase } from '../ui/motion.js';
 import { clock, fire, openIsland, settle, someSettings, someWorld } from './page.mjs';
 
-const list = (name) => [...new RegExp(`const ${name} = \\[([^\\]]+)\\]`).exec(code('preload.cjs'))[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+const list = (name) => [...new RegExp(`const ${name} = \\[([^\\]]+)\\]`).exec(code('shell/js/page.js'))[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
 const SEND = list('SEND');
 beforeEach(() => clock(T0));
 afterEach(() => mock.timers.reset());
@@ -40,7 +40,7 @@ function steady(m) {
   if (docked) assert.ok(!m.open('panel') && !m.open('menu'), '缩在边上时什么都不开着');
   if (m.keyboard) assert.ok(docked || m.open('panel') || m.open('menu') || ['answer', 'done'].includes(shown[0]), '接着键盘却什么都没开着：会吞掉用户打的字');
   assert.equal(m.el('island').classList.contains('kb'), m.keyboard);
-  for (const [channel] of m.sent) assert.ok(SEND.includes(channel), `preload 不放行 ${channel}`);
+  for (const [channel] of m.sent) assert.ok(SEND.includes(channel), `page.js 不放行 ${channel}`);
   // 一直在动的：看得见的个个在动，看不见的、已经拿走的一个都不动；走到哪只看几点，换了内容、换了元素也不从头开始。
   const seen = [m.el(shown[0] ?? 'chase'), ...(m.open('panel') ? [m.el('panel')] : [])].flatMap((x) => x.querySelectorAll('.spin, .seg'));
   const on = going(m);

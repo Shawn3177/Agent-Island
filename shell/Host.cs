@@ -160,7 +160,7 @@ namespace AgentIsland {
       var me = System.Diagnostics.Process.GetCurrentProcess();
       return new Dictionary<string, object> {
         { "env", env }, { "pid", me.Id }, { "exe", System.Windows.Forms.Application.ExecutablePath }, { "args", Args }, { "script", Script }, { "root", Program.Root }, { "resources", Program.Resources },
-        { "cwd", Environment.CurrentDirectory }, { "home", Program.Home }, { "tmp", Path.GetTempPath().TrimEnd('\\') }, { "appData", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) },
+        { "cwd", Environment.CurrentDirectory }, { "home", Program.Home }, { "tmp", (Environment.GetEnvironmentVariable("TEMP") ?? Environment.GetEnvironmentVariable("TMP") ?? Path.GetTempPath()).TrimEnd('\\') }, { "appData", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) },
         { "born", (me.StartTime.ToUniversalTime() - new DateTime(1970, 1, 1)).TotalMilliseconds }, { "languages", Displays.Languages() },
       };
     }

@@ -60,6 +60,7 @@ export const source = (file) => readFileSync(new URL(`../${file}`, import.meta.u
 export const code = (file) => source(file).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1').replace(/<!--[\s\S]*?-->/g, '');
 export const UI = ['ui/island.js', 'ui/pages.js', 'ui/motion.js', 'ui/patch.js'];
 export const CORE = readdirSync(new URL('../core/', import.meta.url)).map((f) => `core/${f}`);
+export const SHELL = readdirSync(new URL('../shell/js/', import.meta.url), { recursive: true }).map((f) => `shell/js/${f.replaceAll('\\', '/')}`).filter((f) => /\.m?js$/.test(f));
 /** 等到成立（真的异步：文件、网络）。 */
 export async function until(ok, ms = 5000) {
   for (const end = Date.now() + ms; !(await ok()); await new Promise((r) => setTimeout(r, 5))) if (Date.now() > end) throw new Error(`等了 ${ms} 毫秒还没成立：${ok}`);

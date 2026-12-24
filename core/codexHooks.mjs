@@ -98,10 +98,10 @@ export function withoutCodexHook(cfg) {
  * 键按字母排、压成一行 JSON 再 sha256。整理过的这一条：Windows 上命令取 commandWindows、不再带 commandWindows，
  * 超时一定写上，async 一定写上，没设置的不写。2026-12-11 拿本机 Orca 9 个事件的信任记录核对过，全对得上。
  */
-export function codexHookHash(handler = CODEX_HOOK, platform = process.platform) {
+export function codexHookHash(handler = CODEX_HOOK) {
   if (!handler) return '';
   const sortDeep = (v) => (Array.isArray(v) ? v.map(sortDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortDeep(v[k])])) : v);
-  const h = { type: 'command', command: platform === 'win32' ? (handler.commandWindows ?? handler.command) : handler.command, timeout: handler.timeout ?? 600, async: Boolean(handler.async) };
+  const h = { type: 'command', command: handler.commandWindows ?? handler.command, timeout: handler.timeout ?? 600, async: Boolean(handler.async) };
   const identity = { event_name: 'permission_request', hooks: [h] };
   return `sha256:${crypto.createHash('sha256').update(JSON.stringify(sortDeep(identity))).digest('hex')}`;
 }

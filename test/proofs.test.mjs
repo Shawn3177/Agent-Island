@@ -158,8 +158,8 @@ test('扣着的批准请求：Claude、Codex 各一条会话，请求、结果�
 });
 
 test('Codex 的批准：灵动岛先交回，再是钩子不等了，最后才轮到 Codex 掐掉钩子', () => {
-  const relay = Number(/totalMs = ([\d_]+)/.exec(source('core/codexHookClient.mjs'))[1].replaceAll('_', ''));
-  const hook = Number(/timeout: (\d+),/.exec(source('core/codexHooks.mjs'))[1]) * 1000;
+  const relay = Number(/TotalMs = (\d+)/.exec(source('shell/CodexHook.cs'))[1]);
+  const hook = Number(/timeout: (\d+)/.exec(source('core/codexHooks.mjs'))[1]) * 1000;
   assert.ok(CODEX_HOLD_MS + 2000 <= relay && relay + 2000 <= hook, `灵动岛扣 ${CODEX_HOLD_MS}、钩子等 ${relay}、Codex 等钩子 ${hook} 毫秒`);
 });
 
