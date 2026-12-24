@@ -23,7 +23,8 @@ const { version: VERSION } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package
 const APP_FILES = ['main.mjs', 'preload.cjs', 'core', 'ui', 'bin', 'skills', 'assets/icon.ico'];
 const LOCALES = ['en-US.pak', 'zh-CN.pak', 'zh-TW.pak'];
 
-const run = (file, args, options = {}) => execFileSync(file, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024, ...options }).trim();
+// stdio 'inherit' 时 execFileSync 不收 stdout、返回 null（跑测试那次就是），兜住再 trim。
+const run = (file, args, options = {}) => String(execFileSync(file, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024, ...options }) ?? '').trim();
 const stopIf = (bad, why) => {
   if (bad) throw new Error(why);
 };
