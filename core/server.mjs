@@ -1,7 +1,7 @@
 // 收 Claude Code 的 http 钩子（/hook）和 Codex 的"等你批准"钩子转过来的事件（/hook/codex，见 core/codexHooks.mjs）。只听 127.0.0.1，回空的 200：
 // 空回复就是"没意见"，不会拦操作，也不会往模型的上下文里加任何东西。
 import http from 'node:http';
-import { NONCE_HEADER, validNonce, writeReply } from './codexHookClient.mjs';
+import { NONCE_HEADER, validNonce, writeReply } from './codexReply.mjs';
 
 export const HOOK_PORT = 4519;
 const MAX_BODY = 32 * 1024 * 1024;
@@ -9,7 +9,7 @@ const MAX_BODY = 32 * 1024 * 1024;
 /**
  * onEvent(ev, t, source, hold)：批准请求（PermissionRequest）带着 hold，返回真就是扣着不回（core/holds.mjs），以后用 hold.reply(决定) 回；别的马上回空。
  * codexReplyDir：给 Codex 的决定不放在 http 回复里，写进这个目录（文件名是钩子这一次的随机数），钩子只认那里的
- * （灵动岛关着时有人占着端口冒充也没用，见 core/codexHookClient.mjs）。没给目录、没带随机数的 Codex 请求只提醒、不能扣。
+ * （灵动岛关着时有人占着端口冒充也没用，见 shell/CodexHook.cs）。没给目录、没带随机数的 Codex 请求只提醒、不能扣。
  */
 export function startHookServer({ port = HOOK_PORT, onEvent, codexReplyDir = '' }) {
   const server = http.createServer(async (req, res) => {

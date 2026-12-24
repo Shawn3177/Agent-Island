@@ -5,7 +5,7 @@ import { answerOutput, canAnswer } from './answer.mjs';
 import { holdValid, settleWait } from './model.mjs';
 import { inputKey } from './text.mjs';
 
-// Codex 要等钩子跑完才弹自己的批准框，不能一直扣着：最多 2 分钟，要比 core/codexHookClient.mjs 等的 125 秒短。
+// Codex 要等钩子跑完才弹自己的批准框，不能一直扣着：最多 2 分钟，要比钩子程序（shell/CodexHook.cs）等的 125 秒短。
 export const CODEX_HOLD_MS = 120_000;
 
 /** onChange：扣着的变了、不是由调用方引起的（对方断开、扣满时间），界面要跟着更新。 */

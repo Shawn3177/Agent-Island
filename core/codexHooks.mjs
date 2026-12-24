@@ -1,7 +1,7 @@
 // 往 Codex 的钩子配置（~/.codex/hooks.json）里加 / 删灵动岛的"等你批准"钩子，别的钩子（比如 Orca 的）原样保留。
 //   node core/codexHooks.mjs install | uninstall | status
 // 只挂 PermissionRequest（Codex 要你批准一个操作时才触发）。钩子是 Codex 同步跑的命令：它跑完 Codex 才弹自己的批准框，
-// 退出码不对还可能被当成"拒绝"（退出码 2 + 错误输出 = 拒绝）。所以这条命令：跑 core/codexHookClient.mjs 把收到的 JSON 转给灵动岛，
+// 退出码不对还可能被当成"拒绝"（退出码 2 + 错误输出 = 拒绝）。所以这条命令：用灵动岛的程序（shell/CodexHook.cs）把收到的 JSON 转给灵动岛，
 // 等灵动岛答完，把它写进回复目录的决定原样打出来（在岛上直接答：用户在岛上点了允许 / 拒绝；没答的什么都不打，Codex 照常弹自己的批准框），
 // 永远退出 0。灵动岛没开、有人占着端口冒充，回复目录里都没有这一次的决定，什么都不打，照常走 Codex 的批准。
 // 加在已有的组后面：Codex 按"事件:组号:序号"记信任，插在前面会让别人的钩子（Orca）变成"改过了"、要重新信任。
@@ -11,18 +11,17 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { updateSettingsFile, updateTextFile } from './hooks.mjs';
 import { HOOK_PORT } from './server.mjs';
 
 export const CODEX_HOOK_URL = `http://127.0.0.1:${HOOK_PORT}/hook/codex`;
 // 专属标记（命令里的一个参数；以前 curl 版是 -A）：认"哪条是灵动岛装的"只看它和地址。别的程序的钩子就算也往这个地址发，没有这个标记就不是我们的，不改也不删。
 export const CODEX_HOOK_MARK = 'agent-island-codex-hook';
-// 和 main.mjs 的 DATA_DIR 一样。回复目录：灵动岛把在岛上答的决定写在这里，钩子只认这里的（见 core/codexHookClient.mjs）。
+// 和 main.mjs 的 DATA_DIR 一样。回复目录：灵动岛把在岛上答的决定写在这里，钩子只认这里的（见 shell/CodexHook.cs）。
 // Codex 的沙箱写不了它的工作目录以外的地方（本机实测），所以写得进这里的只有用户自己没进沙箱的程序。
 const DATA_DIR = process.env.SHAWN_ISLAND_DIR || path.join(os.homedir(), '.agent-shawn', 'island');
 export const CODEX_HOOK_REPLY_DIR = path.join(DATA_DIR, 'codex-replies');
-const CLIENT = fileURLToPath(new URL('./codexHookClient.mjs', import.meta.url));
 
 const inside = (p, dir) => {
   const real = (x) => {
@@ -37,23 +36,18 @@ const inside = (p, dir) => {
 };
 
 /**
- * 钩子这一条：用跑灵动岛的这个 Electron（当 Node 用）跑 core/codexHookClient.mjs，永远退出 0。
- * 路径里有命令行会另作解释的字符（引号、%、换行；别处还有 $ ` \）就不装（null），免得命令被拆开。
- * 程序、脚本或回复目录在临时目录里也不装：Codex 的沙箱（workspace-write）写得进临时目录（本机实测），
- * 在那里它就能改钩子跑的脚本、往回复目录里写假的"允许"。从临时目录开的测试实例、工作树都碰不到用户的 Codex 配置。
+ * 钩子这一条：灵动岛的程序带着 --codex-hook 跑（shell/CodexHook.cs），永远退出 0。
+ * 路径里有命令行会另作解释的字符（引号、%、换行）就不装（null），免得命令被拆开。
+ * 程序或回复目录在临时目录里也不装：Codex 的沙箱（workspace-write）写得进临时目录（本机实测），
+ * 在那里它就能换掉钩子跑的程序、往回复目录里写假的"允许"。从临时目录开的测试实例、工作树都碰不到用户的 Codex 配置。
  * 这条命令变了指纹就跟着变：装着的旧命令（包括以前的 curl 版）由 withCodexHook 就地换成新的（位置不变，键不变），再由 withCodexTrust 换掉旧指纹。
  */
-export function codexHook({ exe = process.execPath, client = CLIENT, replyDir = CODEX_HOOK_REPLY_DIR, platform = process.platform, tmp = os.tmpdir() } = {}) {
-  const bad = platform === 'win32' ? /["%\r\n]/ : /["%\r\n$`\\]/;
-  if ([exe, client, replyDir].some((p) => typeof p !== 'string' || !p || bad.test(p))) return null;
-  if (tmp && [exe, client, replyDir].some((p) => inside(p, tmp))) return null;
-  const args = `"${client}" ${CODEX_HOOK_MARK} ${CODEX_HOOK_URL} "${replyDir}"`;
-  return {
-    type: 'command',
-    command: `ELECTRON_RUN_AS_NODE=1 "${exe}" ${args} 2>/dev/null; exit 0`,
-    commandWindows: `set "ELECTRON_RUN_AS_NODE=1"&& "${exe}" ${args} 2>NUL & exit /b 0`,
-    timeout: 130,
-  };
+export function codexHook({ exe = process.execPath, replyDir = CODEX_HOOK_REPLY_DIR, tmp = os.tmpdir() } = {}) {
+  if ([exe, replyDir].some((p) => typeof p !== 'string' || !p || /["%\r\n]/.test(p))) return null;
+  if (tmp && [exe, replyDir].some((p) => inside(p, tmp))) return null;
+  // Codex 的配置里两个都要有，Windows 上用的是 commandWindows。
+  const command = `"${exe}" --codex-hook ${CODEX_HOOK_MARK} ${CODEX_HOOK_URL} "${replyDir}" 2>NUL & exit /b 0`;
+  return { type: 'command', command, commandWindows: command, timeout: 130 };
 }
 export const CODEX_HOOK = codexHook();
 
