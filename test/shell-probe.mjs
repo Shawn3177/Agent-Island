@@ -54,7 +54,7 @@ out.replaced = fs.readFileSync(at('a', '中 文', '字.txt'), 'utf8');
 out.real = fs.realpathSync(at('A')).toLowerCase() === at('a').toLowerCase();
 out.sha = crypto.createHash('sha256').update('灵动岛').digest('hex');
 
-const run = (file, args, options) => new Promise((done) => execFile(file, args, options, (e, a, b) => done([e?.code ?? 0, Boolean(e?.killed), String(a), String(b)])));
+const run = (file, args, options) => new Promise((done) => execFile(file, args, { windowsHide: true, ...options }, (e, a, b) => done([e?.code ?? 0, Boolean(e?.killed), String(a), String(b)])));
 const echo = 'console.log(JSON.stringify([process.argv.slice(1), process.env.ISLAND_X, process.cwd()])); console.error("错"); process.exit(7)';
 const node = process.env.ISLAND_NODE ?? 'node.exe';
 const found = String(process.env.PATH).split(path.delimiter).map((d) => path.join(d, node)).find((f) => fs.existsSync(f));

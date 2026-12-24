@@ -58,8 +58,8 @@ afterEach(() => {
   opened = [];
 });
 
-const guards = process.listeners('uncaughtException');
-afterEach(() => process.listeners('uncaughtException').filter((x) => !guards.includes(x)).forEach((x) => process.off('uncaughtException', x)));
+const guards = Object.fromEntries(['uncaughtException', 'unhandledRejection'].map((ev) => [ev, process.listeners(ev)]));
+afterEach(() => Object.entries(guards).forEach(([ev, kept]) => process.listeners(ev).filter((x) => !kept.includes(x)).forEach((x) => process.off(ev, x))));
 
 let runs = 0;
 /** 起一个灵动岛。settings 是存着的设置，files 是用户目录里已有的文件；did 是依次对外壳做过的事。 */
